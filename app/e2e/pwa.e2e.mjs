@@ -108,7 +108,9 @@ describe('installed-app touches', () => {
     await page.goto(server.url + '/?matrix=' + enc('matrix:r/not a room<script>'))
     await rooms().waitFor({ timeout: 30_000 })
     assert.equal(await page.getByRole('dialog').count(), 0)
-    assert.equal(new URL(page.url()).hash, '')
+    // the app may reopen the last room, but the malformed link itself must not become a route
+    assert.doesNotMatch(decodeURIComponent(new URL(page.url()).hash), /not a room|script/)
+    assert.equal(new URL(page.url()).search, '', 'the link is cleaned from the address')
   })
 
   it('files shared from another app wait for a room, then sit in its message box tray', async () => {
