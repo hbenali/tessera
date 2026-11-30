@@ -2,7 +2,8 @@
   import { tick } from 'svelte'
   import { chat, friendlyError, type Msg } from './matrix.svelte'
   import { COMMANDS, isKnown, parseCommand, shrug } from './commands'
-  import { quote as quoteLines, wrap, type Edit } from './format'
+  import { code as codeFormat, quote as quoteLines, wrap, type Edit } from './format'
+  import { hasStructure, htmlToMarkdown } from './html'
   import { emojiCode, findEmoji } from './emojiNames'
   import { canRecord, type Recorded } from './recorder'
   import VoiceRecorder from './VoiceRecorder.svelte'
@@ -284,6 +285,8 @@
     if (scroller.scrollTop < 40 && !chat.loadingOlder && !chat.olderError && chat.hasOlder()) loadEarlier()
   }
 
+  /** A Matrix event is at most 64 KiB; leave room for the rest of it. */
+  const MAX_BODY = 60_000
   async function submit() {
     const original = text
     const originalPicked = { ...picked }
@@ -292,8 +295,9 @@
     if (uploading) return
     notice = ''
     // Files go first, in order; if one fails, nothing else is sent and the text stays in the box.
-    if (tray.length && !(await sendTray())) { notice = 'A file could not be sent. Retry, or remove it from the tray.'; return }
-    if (!body.trim()) { chat.setTyping(false); return }
+    if (tray.some((p) => !p.after) && !(await sendTray(tray.filter((p) => !p.after)))) { notice = 'A file could not be sent. Retry, or remove it from the tray.'; return }
+    if (!body.trim()) { if (tray.length && !(await sendTray())) notice = 'A file could not be sent. Retry, or remove it from the tray.'; chat.setTyping(false); return }
+    if (new TextEncoder().encode(body).length > MAX_BODY) { notice = 'This message is too long to send. Shorten it or split it in two; your text is still in the box.'; return }
     // "/word" is a command and never goes to the room by accident; a doubled slash sends a literal one.
     const parsed = editing ? null : parseCommand(body)
     // When a command cannot run, the text goes back in the box so it can be corrected instead of being lost.
@@ -326,6 +330,8 @@
       await chat.send(parsed && 'send' in parsed ? parsed.send : body, replyTo?.id).catch(() => {})
       replyTo = null
     }
+    // Pictures that came with pasted text follow it, in order.
+    if (tray.length && !(await sendTray())) notice = 'A picture could not be sent. Retry, or remove it from the tray.'
     chat.setTyping(false)
   }
   // @-mention autocomplete: the word being typed, if it starts with @ at a word boundary.
@@ -463,7 +469,7 @@
     setTimeout(() => (toast = ''), 1800)
   }
   // ---- Attachments: they wait in a tray (with a preview and progress) until you send ----
-  interface Pending { id: number; file: File; preview?: string; progress: number; error?: string }
+  interface Pending { id: number; file: File; preview?: string; progress: number; error?: string; /** A picture from pasted text: sent right after the message. */ after?: boolean }
   let tray = $state<Pending[]>([])
   let nextId = 0
   let uploading = $state(false)
@@ -472,11 +478,11 @@
   $effect(() => {
     if (ui.incomingFiles.length && chat.activeRoom) { const f = ui.incomingFiles; ui.incomingFiles = []; void addFiles(f) }
   })
-  async function addFiles(files: Iterable<File>) {
+  async function addFiles(files: Iterable<File>, after = false) {
     if (!maxUpload) maxUpload = await chat.maxUploadSize()
     for (const file of files) {
       if (maxUpload && file.size > maxUpload) { notice = `${file.name} is ${mb(file.size)}, and this server accepts files up to ${mb(maxUpload)}.`; continue }
-      tray.push({ id: nextId++, file, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined, progress: 0 })
+      tray.push({ id: nextId++, file, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined, progress: 0, after })
     }
     tick().then(() => area?.focus())
   }
@@ -487,10 +493,10 @@
     tray = tray.filter((t) => t.id !== id)
   }
   /** Send the tray's files one after another. A failure stops there and leaves it, marked, to retry or remove. */
-  async function sendTray(): Promise<boolean> {
+  async function sendTray(list: Pending[] = tray): Promise<boolean> {
     uploading = true
     try {
-      for (const p of [...tray]) {
+      for (const p of [...list]) {
         p.error = undefined
         try {
           await chat.upload(p.file, (l, t) => (p.progress = t ? l / t : 0))
@@ -505,8 +511,52 @@
       uploading = false
     }
   }
-  function paste(e: ClipboardEvent) {
-    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+  /** Insert text at the caret (or over the selection) and keep the caret after it. */
+  function insertText(s: string) {
+    const a = area?.selectionStart ?? text.length
+    const b = area?.selectionEnd ?? text.length
+    const lead = a > 0 && !text.slice(0, a).endsWith('\n') && /^(\||[-+•]|\d+[.)]|```|>)/.test(s) ? '\n' : ''
+    text = text.slice(0, a) + lead + s + text.slice(b)
+    const at = a + lead.length + s.length
+    tick().then(() => { area?.focus(); area?.setSelectionRange(at, at); caret = at })
+  }
+  /** Fetch a picture that was pasted as an address or inline data. */
+  async function fetchImage(src: string, n: number): Promise<File | null> {
+    try {
+      const r = await fetch(src, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+      if (!r.ok) return null
+      const blob = await r.blob()
+      if (!blob.type.startsWith('image/')) return null
+      return new File([blob], `image-${n}.${blob.type.split('/')[1]?.split('+')[0] || 'png'}`, { type: blob.type })
+    } catch {
+      return null
+    }
+  }
+  async function paste(e: ClipboardEvent) {
+    const cd = e.clipboardData
+    const files = [...(cd?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+    const html = cd?.getData('text/html') ?? ''
+    // Formatted text keeps its layout: lists, tables, bold, links, quotes. Text from a code editor or a terminal stays as it is.
+    if (html && !(files.length && !/<(img|table|ul|ol|p)\b/i.test(html)) && hasStructure(html)) {
+      const { md, images } = htmlToMarkdown(html)
+      if (md || images.length) {
+        e.preventDefault()
+        if (md) insertText(md)
+        if (images.length) {
+          const got: File[] = []
+          let missed = 0
+          for (const [i, src] of images.entries()) {
+            const f = await fetchImage(src, i + 1)
+            if (f) got.push(f); else missed++
+          }
+          await addFiles(got, true)
+          // addFiles skips (and tells about) a picture over the server's limit; any other miss is told here.
+          if (missed) notice = 'An image could not be retrieved and was not attached'
+          else if (got.length && tray.filter((p) => p.after).length < got.length) notice = 'An image could not be retrieved and was not attached'
+        }
+        return
+      }
+    }
     if (!files.length) return
     e.preventDefault()
     addFiles(files)
@@ -547,6 +597,7 @@
     tick().then(() => { area?.focus(); area?.setSelectionRange(r.start, r.end); caret = r.end })
   }
   const mark = (m: string) => area && applyEdit(wrap(text, area.selectionStart, area.selectionEnd, m))
+  const fmtCode = () => area && applyEdit(codeFormat(text, area.selectionStart, area.selectionEnd))
   const fmtQuote = () => area && applyEdit(quoteLines(text, area.selectionStart, area.selectionEnd))
 </script>
 
@@ -633,7 +684,7 @@
           <div class="body">
             {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title="Pinned"><Icon name="pin" size={12} /> Pinned</span>{/if}</div>{/if}
             {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title="Go to the replied message"><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? 'earlier message', chat.nameOf)}</button>{/if}
-            {#if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>Open in a map</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} use:pills>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{#if m.edited}<span class="edited"> (edited)</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
+            {#if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>Open in a map</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> (edited)</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
             {#if m.body && !m.attachment && !m.imageMxc && !m.audio && !m.poll && !m.location && !m.undecryptable}<LinkPreview body={m.body} encrypted={!!chat.active?.encrypted} />{/if}
             {#if m.threadReplies}<button class="thread-link" onclick={() => chat.openThread(m.id)}><Icon name="thread" size={13} /> {m.threadReplies} {m.threadReplies === 1 ? 'reply' : 'replies'}</button>{/if}
             {#if m.seenBy?.length}
@@ -682,7 +733,7 @@
       </div>
     </div>
 
-    {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+    {#if toast || ui.toast}<div class="toast" role="status">{toast || ui.toast}</div>{/if}
     <div class="typing" aria-live="polite">{#if chat.typing.length}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{chat.typing.length > 2 ? 'Several people are' : `${chat.typing.join(' and ')} ${chat.typing.length > 1 ? 'are' : 'is'}`} typing{:else if status}<span class="status st-{status.state}"><Icon name={status.state === 'seen' ? 'checks' : 'check'} size={13} />{status.text}</span>{/if}</div>
     <footer>
       {#if notice}<div class="ctx err" role="alert">{notice}</div>{/if}
@@ -713,7 +764,7 @@
             <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('**')} aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
             <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('*')} aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
             <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('~~')} aria-label="Strikethrough" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
-            <button class="icon-btn mono" onmousedown={(e) => e.preventDefault()} onclick={() => mark('`')} aria-label="Code" title="Code (Ctrl+E)">&lt;/&gt;</button>
+            <button class="icon-btn mono" onmousedown={(e) => e.preventDefault()} onclick={fmtCode} aria-label="Code" title="Code (Ctrl+E for inline)">&lt;/&gt;</button>
             <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={fmtQuote} aria-label="Quote" title="Quote">❝</button>
             <button class="icon-btn expand" onmousedown={(e) => e.preventDefault()} onclick={() => { ui.composerExpanded = !ui.composerExpanded; area?.focus() }} aria-label={ui.composerExpanded ? t('Shrink the message box') : t('Expand the message box')} aria-pressed={ui.composerExpanded} title={ui.composerExpanded ? t('Shrink the message box') : t('Expand the message box')}><Icon name={ui.composerExpanded ? 'collapse' : 'expand'} size={15} /></button>
           </div>
@@ -771,6 +822,7 @@
   .gutter { position: relative; flex: none; width: 36px; padding-top: 2px; } .gutter time { position: absolute; top: 2px; left: -8px; right: -8px; opacity: 0; pointer-events: none; white-space: nowrap; font-size: 10px; color: var(--muted); text-align: center; line-height: 21px; } article:hover .gutter time, article:focus-within .gutter time { opacity: 1; }
   .body { min-width: 0; flex: 1; }
   .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .head b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; } .head .who { min-width: 0; max-width: 100%; flex: 0 1 auto; overflow: hidden; } .head time { flex: none; } .head time { color: var(--muted); font-size: 11px; }
+  .text.rich { white-space: normal; } .text.rich :global(pre) { white-space: pre; } .text.rich :global(p) { margin: 0 0 6px; } .text.rich :global(p:last-child) { margin-bottom: 0; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; } .text.utd { color: var(--muted); font-style: italic; } .edited { color: var(--muted); font-size: 11px; }
   .emote { font-style: italic; } .who-emote { font-weight: 600; margin-right: .35em; }
   .who { padding: 0; font: inherit; color: inherit; border-radius: 4px; } .who:hover b { text-decoration: underline; } .avbtn { padding: 0; border-radius: 50%; display: block; }
@@ -780,7 +832,10 @@
   .text :global(.mention:hover) { background: color-mix(in srgb, var(--accent) 28%, transparent); }
   .text :global(.mention.me) { background: var(--accent); color: var(--accent-ink); } .text :global(.mention.me i) { box-shadow: 0 0 0 1.5px var(--accent-ink); }
   .mentions mark { background: transparent; color: var(--accent-text, var(--accent)); font-weight: 700; }
-  .text :global(code) { background: var(--tile); padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12.5px; } .text :global(pre) { margin: 6px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; } .text :global(pre code) { padding: 0; background: none; }
+  .text :global(code) { background: var(--tile); padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12.5px; } .text :global(pre) { white-space: pre; overflow-wrap: normal; margin: 6px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; } .text :global(pre code) { padding: 0; background: none; }
+  .text :global(ul), .text :global(ol) { margin: 2px 0; padding-left: 22px; } .text :global(li > ul), .text :global(li > ol) { margin: 0; }
+  .text :global(.tablewrap) { max-width: 100%; overflow-x: auto; margin: 6px 0; } .text :global(table) { border-collapse: collapse; font-size: 13px; } .text :global(th), .text :global(td) { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; } .text :global(th) { background: var(--tile); font-weight: 600; }
+  .text :global(.tablewrap:focus-visible), .text :global(pre:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   .text :global(blockquote) { margin: 2px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); } .text :global(a) { color: var(--accent-text, var(--accent)); text-underline-offset: 3px; }
   .quote b { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
   .quote { background: none; border-top: 0; border-right: 0; border-bottom: 0; font: inherit; font-size: 12px; text-align: left; cursor: pointer; width: 100%; display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; margin: 2px 0 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; border-left: 2px solid var(--accent); }

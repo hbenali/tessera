@@ -24,7 +24,7 @@ describe('markdown render', () => {
   })
 
   it('keeps code content literal and escaped', () => {
-    expect(render('```\n<b>**no**</b>\n```')).toBe('<pre><code>&lt;b&gt;**no**&lt;/b&gt;</code></pre>')
+    expect(render('```\n<b>**no**</b>\n```')).toBe('<pre tabindex="0"><code>&lt;b&gt;**no**&lt;/b&gt;</code></pre>')
     expect(render('`<i>`')).toBe('<code>&lt;i&gt;</code>')
   })
 

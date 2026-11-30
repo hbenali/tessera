@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { quote, wrap } from './format'
+import { code, quote, wrap } from './format'
 
 describe('wrap', () => {
   it('puts markers around the selection and keeps it selected', () => {
@@ -28,5 +28,25 @@ describe('quote', () => {
   })
   it('quotes every line of a multi-line selection', () => {
     expect(quote('a\nb\nc', 0, 5).text).toBe('> a\n> b\n> c')
+  })
+})
+
+describe('code button', () => {
+  it('makes inline code from a one-line selection', () => {
+    expect(code('run npm test now', 4, 12).text).toBe('run `npm test` now')
+  })
+  it('makes a block from a selection over several lines', () => {
+    const r = code('a\nb', 0, 3)
+    expect(r.text).toBe('```\na\nb\n```')
+    expect(r.text.slice(r.start, r.end)).toBe('a\nb')
+  })
+  it('puts an empty block down with the caret inside', () => {
+    const r = code('hi', 2, 2)
+    expect(r.text).toBe('hi\n```\n\n```')
+    expect(r.start).toBe(r.end)
+    expect(r.text.slice(0, r.start)).toBe('hi\n```\n')
+  })
+  it('takes a block off again', () => {
+    expect(code('```\na\nb\n```', 0, 11).text).toBe('a\nb')
   })
 })

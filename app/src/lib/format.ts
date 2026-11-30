@@ -38,3 +38,24 @@ export function quote(text: string, start: number, end: number): Edit {
   const delta = body.length - (to - from)
   return { text: text.slice(0, from) + body + text.slice(to), start: Math.max(from, start + (all ? -2 : 2)), end: end + delta }
 }
+
+/**
+ * Code from the message box's button: a selection on one line becomes inline code, a selection over several lines becomes a code
+ * block, and with nothing selected an empty block is put down with the caret inside it. Pressing it again takes it off.
+ */
+export function code(text: string, start: number, end: number): Edit {
+  const sel = text.slice(start, end)
+  if (start !== end && !sel.includes('\n') && !/^```/.test(sel)) return wrap(text, start, end, '`')
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  if (/^```\n[\s\S]*\n```$/.test(sel)) {
+    const inner = sel.slice(4, -4)
+    return { text: before + inner + after, start, end: start + inner.length }
+  }
+  // a block starts and ends on its own line
+  const lead = before === '' || before.endsWith('\n') ? '' : '\n'
+  const tail = after === '' || after.startsWith('\n') ? '' : '\n'
+  const open = `${lead}\`\`\`\n`
+  const made = `${open}${sel}\n\`\`\`${tail}`
+  return { text: before + made + after, start: start + open.length, end: start + open.length + sel.length }
+}

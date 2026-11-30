@@ -6,18 +6,32 @@
   import { t } from './i18n.svelte'
   import Modal from './Modal.svelte'
   import Avatar from './Avatar.svelte'
+  import { sanitizeHtml } from './html'
+  import { foreignHtml, render } from './markdown'
+  import { plainMentions } from './mentions'
 
   let { m }: { m: Msg } = $props()
   let open = $state(false)
   let up = $state(false)
   let btn: HTMLButtonElement | undefined
-  let dialog = $state<null | 'forward' | 'source' | 'report' | 'remove'>(null)
+  let dialog = $state<null | 'share' | 'source' | 'report' | 'remove'>(null)
   let term = $state('')
   let reason = $state('')
   let err = $state('')
   let done = $state('')
   let source = $state('')
-  const targets = $derived(chat.rooms.filter((r) => !r.isSpace && !r.invited && r.id !== chat.activeRoom && r.name.toLowerCase().includes(term.trim().toLowerCase())).slice(0, 30))
+  // Share: the 5 most recent conversations (rooms and people), or every one that matches the search.
+  let chosen = $state('')
+  let comment = $state('')
+  const joined = $derived(chat.rooms.filter((r) => !r.isSpace && !r.invited).sort((a, b) => b.lastTs - a.lastTs))
+  const targets = $derived(term.trim() ? joined.filter((r) => r.name.toLowerCase().includes(term.trim().toLowerCase())) : joined.slice(0, 5))
+  const say = (t: string) => ui.say(t)
+  async function share() {
+    const to = joined.find((r) => r.id === chosen)
+    if (!to) return
+    err = ''
+    try { await chat.shareMessage(m.id, to.id, comment); dialog = null; say(`Message shared in ${to.name}`) } catch (e) { err = e instanceof Error ? e.message : 'That did not work' }
+  }
   const others = $derived(!m.mine && chat.mayRemoveOthers())
 
   // Open upward when there is no room below (e.g. the latest message, next to the composer)
@@ -30,7 +44,7 @@
     open = !open
   }
   function show(d: NonNullable<typeof dialog>) {
-    open = false; err = ''; done = ''; reason = ''; term = ''
+    open = false; err = ''; done = ''; reason = ''; term = ''; chosen = ''; comment = ''
     if (d === 'source') source = chat.sourceOf(m.id)
     dialog = d
   }
@@ -39,8 +53,17 @@
     try { await f(); done = ok } catch (e) { err = e instanceof Error ? e.message : 'That did not work' }
   }
   let copied = $state(false)
+  /** Copy with the formatting: a pasted chat message, post or note keeps its quotes, code, lists and tables; a plain field gets the text. */
   async function copyText() {
-    try { await navigator.clipboard.writeText(m.body); copied = true } catch { return }
+    const plain = plainMentions(m.body, chat.nameOf)
+    const html = (m.html ? sanitizeHtml(m.html, false) : sanitizeHtml(render(plain), false)).replace(/\n/g, '<br>')
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write && /<(ul|ol|table|blockquote|pre|strong|em|del|code|a )/.test(html)) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })])
+      } else await navigator.clipboard.writeText(plain)
+      copied = true
+    } catch { return }
+    say('Message copied')
     setTimeout(() => { copied = false; open = false }, 800)
   }
   const copySource = () => navigator.clipboard.writeText(source).then(() => (done = 'Copied'), () => (err = 'Could not copy'))
@@ -54,8 +77,8 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="away" onclick={() => (open = false)}></div>
     <div class="menu" class:up role="menu" aria-label="More actions for this message">
-      {#if m.body}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? t('Copied') : t('Copy text')}</button>{/if}
-      <button role="menuitem" onclick={() => show('forward')}><Icon name="send" size={14} />Forward</button>
+      {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? 'Message copied' : t('Copy text')}</button>{/if}
+      <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />Share</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: m.id, to: ui.exportImage?.to ?? null }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export from here')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: ui.exportImage?.from ?? null, to: m.id }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export up to here')}</button>
       <button role="menuitem" onclick={() => show('source')}><Icon name="info" size={14} />View source</button>
@@ -65,17 +88,19 @@
   {/if}
 </span>
 
-{#if dialog === 'forward'}
-  <Modal title="Forward message" onclose={() => (dialog = null)}>
-    <p class="quote">{m.body.slice(0, 160) || 'Attachment'}</p>
-    <input class="field" placeholder="Find a room" aria-label="Find a room" bind:value={term} />
-    <ul class="pick">
+{#if dialog === 'share'}
+  <Modal title="Share to a conversation" onclose={() => (dialog = null)}>
+    <p class="quote"><b>{m.senderName}</b><br />{plainMentions(m.body, chat.nameOf).slice(0, 160) || 'Attachment'}</p>
+    <input class="field" type="search" placeholder="Search conversations" aria-label="Search conversations" bind:value={term} />
+    <div role="radiogroup" aria-label="Conversations"><ul class="pick">
       {#each targets as r (r.id)}
-        <li><Avatar name={r.name} size={26} round={r.isDM} src={r.avatar} /><span class="n">{r.name}</span>
-          <button class="btn ghost sm" onclick={() => run(() => chat.forwardMessage(m.id, r.id), `Forwarded to ${r.name}`)}>Send</button></li>
-      {:else}<li class="empty">No matching room</li>{/each}
-    </ul>
-    {#if err}<p class="err" role="alert">{err}</p>{:else if done}<p class="ok" role="status">{done}</p>{/if}
+        <li><label><Avatar name={r.name} size={26} round={r.isDM} src={r.avatar} /><span class="n">{r.name}<small>{r.isDM ? 'Private' : 'Group'}</small></span>
+          <input type="radio" name="share-to" value={r.id} bind:group={chosen} /></label></li>
+      {:else}<li class="empty">No conversation matches</li>{/each}
+    </ul></div>
+    <label class="lbl">Add a comment (optional)<textarea bind:value={comment} rows="3" maxlength="2000"></textarea></label>
+    {#if err}<p class="err" role="alert">{err}</p>{/if}
+    <div class="row"><button class="btn ghost" onclick={() => (dialog = null)}>Cancel</button><button class="btn" disabled={!chosen} onclick={share}>Share</button></div>
   </Modal>
 {:else if dialog === 'source'}
   <Modal title="Message source" onclose={() => (dialog = null)}>
@@ -108,11 +133,12 @@
   .menu.up { top: auto; bottom: calc(100% + 4px); }
   .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 6px; text-align: left; white-space: nowrap; } .menu button:hover { background: var(--tile); }
   @media (pointer: coarse) { .menu button { min-height: 44px; font-size: 15px; } .menu { max-width: calc(100vw - 24px); } }
+  .pick label { display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; } .pick small { display: block; color: var(--muted); font-size: 11px; }
   .quote { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--tile); border-radius: 6px; color: var(--muted); overflow-wrap: anywhere; }
   .field, .lbl textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   .pick { list-style: none; margin: 8px 0 0; padding: 0; max-height: 280px; overflow: auto; } .pick li { display: flex; align-items: center; gap: 10px; padding: 5px 0; } .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .empty { color: var(--muted); }
   .src { max-height: 50vh; overflow: auto; margin: 0 0 12px; padding: 10px; background: var(--tile); border-radius: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .lbl { display: grid; gap: 4px; font-size: 12px; color: var(--muted); } .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
-  .row { display: flex; gap: 8px; margin-top: 12px; } .sm { padding: 3px 10px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
   .ok { color: var(--ok); font-size: 13px; margin: 8px 0 0; } .err { color: var(--danger); font-size: 13px; margin: 8px 0 0; } .btn.danger { background: var(--danger); color: var(--bg); }
 </style>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { api, app, launch, seed, signIn } from './lib.mjs'
 
-describe('forward, view source, report and remove', () => {
+describe('share, view source, report and remove', () => {
   let server, browser, data, page, other
   const enc = encodeURIComponent
   const rooms = () => page.getByRole('navigation', { name: 'Rooms' })
@@ -39,15 +39,15 @@ describe('forward, view source, report and remove', () => {
     server?.stop()
   })
 
-  it('forwards a message to another room', async () => {
-    await more('hello bob', 'Forward')
-    const dlg = page.getByRole('dialog', { name: 'Forward message' })
-    await dlg.getByLabel('Find a room').fill('forward')
-    await dlg.getByRole('button', { name: 'Send' }).click()
-    await dlg.getByText('Forwarded to forward target').waitFor()
+  it('shares a message to another room', async () => {
+    await more('hello bob', 'Share')
+    const dlg = page.getByRole('dialog', { name: 'Share to a conversation' })
+    await dlg.getByLabel('Search conversations').fill('forward')
+    await dlg.getByRole('radio').check()
+    await dlg.getByRole('button', { name: 'Share', exact: true }).click()
+    await page.getByText('Message shared in forward target').waitFor()
     const ev = await api(data.alice.token, 'GET', `/_matrix/client/v3/rooms/${enc(other)}/messages?dir=b&limit=5`)
-    assert.ok(ev.chunk.some((e) => e.type === 'm.room.message' && e.content.body === 'hello bob' && !e.content['m.relates_to']))
-    await page.keyboard.press('Escape')
+    assert.ok(ev.chunk.some((e) => e.type === 'm.room.message' && /Shared from .*\n?hello bob/s.test(e.content.body) && !e.content['m.relates_to']))
   })
 
   it('shows the source of a message', async () => {

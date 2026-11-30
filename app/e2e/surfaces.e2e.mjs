@@ -86,7 +86,7 @@ describe('every modal, menu and panel', () => {
     // ---- start something tabs
     ...['New room', 'Message someone', 'Join', 'Explore', 'New space'].map((t) => ({ name: `new: ${t}`, open: (p) => newTab(p, t), find: (p) => p.getByRole('dialog', { name: 'Start something' }), close: 'Close' })),
     // ---- message dialogs
-    { name: 'forward dialog', in: 'room', open: (p) => msgMore(p, 'Forward'), find: (p) => p.getByRole('dialog', { name: 'Forward message' }), close: 'Close' },
+    { name: 'share dialog', in: 'room', open: (p) => msgMore(p, 'Share'), find: (p) => p.getByRole('dialog', { name: 'Share to a conversation' }), close: 'Close' },
     { name: 'view source dialog', in: 'room', open: (p) => msgMore(p, 'View source'), find: (p) => p.getByRole('dialog', { name: 'Message source' }), close: 'Close' },
     { name: 'report dialog', in: 'room', open: (p) => msgMore(p, 'Report'), find: (p) => p.getByRole('dialog', { name: 'Report message' }), close: 'Close' },
     { name: 'remove dialog', in: 'room', open: (p) => msgMore(p, 'Remove for everyone'), find: (p) => p.getByRole('dialog', { name: 'Remove message' }), close: 'Close' },

@@ -146,6 +146,9 @@ class Ui {
   exportImage = $state<{ from: string | null; to: string | null } | null>(null)
   /** The export dialog is open (the chosen range stays in exportImage while it is closed, so the second end can be picked). */
   exportDialog = $state(false)
+  /** A short confirmation shown over the room ("Message copied"); the timeline draws it. */
+  toast = $state('')
+  say(text: string) { this.toast = text; setTimeout(() => { if (this.toast === text) this.toast = '' }, 3200) }
   theme = $state<ThemeId>(readTheme())
   setTheme(t: ThemeId) {
     this.theme = t

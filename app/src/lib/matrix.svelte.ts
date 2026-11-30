@@ -3,6 +3,7 @@ import { describe as describePreview, isPreviewable, previewLine, sortRooms, str
 import { inviteTarget } from './commands'
 import { safeFileName } from './files'
 import { mentionPills, mentionsUser, plainMentions, type MentionPill } from './mentions'
+import { foreignHtml, plainMarkdown, richContent } from './markdown'
 import { toggled } from './pins'
 import type { Device } from './devices'
 import { keywordActions, keywordRuleId, normalizeKeyword, readKeywords } from './keywords'
@@ -14,7 +15,7 @@ import { ui } from './ui.svelte'
 import { activityTs, memberNotice } from './membership'
 import { mergeRoomTheme, parseRoomTheme, type Layout, type RoomTheme } from './layout'
 import { clearSnapshot, writeSnapshot } from './snapshot'
-import { forwardContent } from './forward'
+import { shareContent, forwardContent } from './forward'
 import { after, readAccounts, remove as removeAccount, save as saveAccounts, upsert, type Account } from './accounts'
 import { readBridge, type Bridge } from './bridge'
 import { SHARE_KEY } from './share'
@@ -55,6 +56,8 @@ export interface Msg {
   sender: string
   senderName: string
   body: string
+  /** Safe HTML of a message another app sent with formatting; messages written here are shown from their Markdown body. */
+  html?: string
   ts: number
   mine: boolean
   pending: boolean
@@ -465,7 +468,7 @@ class Chat {
   private backfilled = new Map<string, { line: string; kind: PreviewKind; ts: number } | 'pending' | 'none'>()
 
   private describeEvent(room: sdk.Room, ev: sdk.MatrixEvent) {
-    const p = describePreview({ type: ev.getType(), sender: ev.getSender() ?? '', content: ev.getContent() }, this.userId, (id) => room.getMember(id)?.name, (b) => plainMentions(b, (id) => room.getMember(id)?.name))
+    const p = describePreview({ type: ev.getType(), sender: ev.getSender() ?? '', content: ev.getContent() }, this.userId, (id) => room.getMember(id)?.name, (b) => plainMarkdown(plainMentions(b, (id) => room.getMember(id)?.name)))
     return { line: previewLine(p, this.dmRoomIds().has(room.roomId)), kind: p.kind, ts: ev.getTs() }
   }
 
@@ -997,6 +1000,7 @@ class Chat {
           : encrypted
             ? 'Decrypting…'
             : (edits.get(id) ?? content.body ?? ''),
+        html: bad || encrypted ? undefined : foreignHtml((editContent.get(id) ?? content) as Record<string, unknown>),
         undecryptable: bad,
         decrypting: encrypted && !bad,
         ts: ev.getTs(),
@@ -1193,6 +1197,17 @@ class Chat {
     if ('error' in r) throw new Error(r.error)
     await this.client!.sendMessage(toRoom, r.content as never)
   }
+  /** Share a message with one conversation: an optional comment first, then the message with "Shared from <author>" above it. */
+  async shareMessage(id: string, toRoom: string, comment = '') {
+    const ev = this.eventOf(id)
+    if (!ev) throw new Error('That message is not loaded any more')
+    const sender = ev.getSender() ?? ''
+    const author = this.client?.getRoom(this.activeRoom ?? '')?.getMember(sender)?.name ?? sender
+    const r = shareContent(ev.getContent(), !!this.client!.isRoomEncrypted(toRoom), author)
+    if ('error' in r) throw new Error(r.error)
+    if (comment.trim()) await this.client!.sendMessage(toRoom, { msgtype: 'm.text', body: comment, ...richContent(comment) } as never)
+    for (const c of r.contents) await this.client!.sendMessage(toRoom, c as never)
+  }
   /** The event as the server has it (and, once decrypted, its clear content), for the View source dialog. */
   sourceOf(id: string): string {
     const ev = this.eventOf(id)
@@ -1345,7 +1360,7 @@ class Chat {
 
   async send(body: string, replyTo?: string, msgtype: 'm.text' | 'm.emote' = 'm.text') {
     if (!this.activeRoom || !body.trim()) return
-    const content: Record<string, unknown> = { msgtype, body }
+    const content: Record<string, unknown> = { msgtype, body, ...richContent(body) }
     // Structured mentions so the right people are notified even if display names change.
     const ids = this.members.map((m) => m.id).filter((id) => id !== this.userId && body.includes(id))
     if (ids.length) content['m.mentions'] = { user_ids: ids }
@@ -1358,7 +1373,7 @@ class Chat {
     await this.client!.sendMessage(this.activeRoom, {
       msgtype: 'm.text',
       body: `* ${body}`,
-      'm.new_content': { msgtype: 'm.text', body },
+      'm.new_content': { msgtype: 'm.text', body, ...richContent(body) },
       'm.relates_to': { rel_type: 'm.replace', event_id: id },
     } as never)
   }
@@ -1513,7 +1528,7 @@ class Chat {
     beep(actions.tweaks?.highlight ? 'mention' : 'message', { room: ev.getRoomId() ?? undefined })
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     const room = c.getRoom(ev.getRoomId())
-    const body = ev.getContent().msgtype === 'm.text' ? plainMentions(ev.getContent().body, (id) => room?.getMember(id)?.name) : 'Sent an attachment'
+    const body = ev.getContent().msgtype === 'm.text' ? plainMarkdown(plainMentions(ev.getContent().body, (id) => room?.getMember(id)?.name)) : 'Sent an attachment'
     const n = new Notification(room?.name ?? 'Tessera', { body: `${room?.getMember(ev.getSender() ?? '')?.name ?? ''}: ${body}`, tag: ev.getRoomId() ?? undefined })
     n.onclick = () => { window.focus(); if (ev.getRoomId()) this.openRoom(ev.getRoomId()!) }
   }
