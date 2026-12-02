@@ -22,11 +22,13 @@ describe('language', () => {
     const dlg = page.getByRole('dialog', { name: 'Settings' })
     await dlg.getByRole('tab', { name: 'Appearance' }).click()
     await dlg.getByRole('combobox', { name: 'Language' }).selectOption('fr')
-    await dlg.getByRole('tab', { name: 'Apparence' }).waitFor()
-    await dlg.getByRole('button', { name: 'Close' }).click()
+    // The dialog's own name is translated too now.
+    const fr = page.getByRole('dialog', { name: 'Paramètres' })
+    await fr.getByRole('tab', { name: 'Apparence' }).waitFor()
+    await fr.getByRole('button', { name: 'Fermer' }).click()
     await page.locator('aside header .switch').getByText('Toutes les conversations').waitFor()
     await page.reload()
-    await page.getByRole('navigation', { name: 'Rooms' }).waitFor({ timeout: 30_000 })
+    await page.getByRole('navigation', { name: 'Salons' }).waitFor({ timeout: 30_000 })
     await page.locator('aside header .switch').getByText('Toutes les conversations').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr')
     // a string without a translation stays in English
