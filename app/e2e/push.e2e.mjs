@@ -363,6 +363,9 @@ describe('web push and PWA', () => {
     // Off: no replies left, so the buttons are Reply and Mark as read, as before.
     await page.getByRole('navigation', { name: 'Rooms' }).waitFor()
     await notifySettings()
+    // The client gets the saved list through sync: wait for it, or the dialog still shows the defaults.
+    for (let i = 0; i < 50 && (await input(1).inputValue()) !== 'Yes'; i++) await new Promise((r) => setTimeout(r, 200))
+    assert.equal(await input(1).inputValue(), 'Yes', 'the dialog shows the saved replies')
     await dlg().getByRole('button', { name: 'Remove Quick reply 1' }).click()
     await dlg().getByRole('button', { name: 'Remove Quick reply 1' }).click()
     await dlg().getByRole('button', { name: 'Save', exact: true }).click()
