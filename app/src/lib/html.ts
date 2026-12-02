@@ -222,7 +222,7 @@ export function htmlToMarkdown(html: string): Pasted {
       cell = null
       inline = ''
       const at = row!.length
-      row!.push(t.replace(/\|/g, '\\|'))
+      row!.push(t.replace(/\\/g, '\\\\').replace(/\|/g, '\\|'))
       for (let i = 1; i < cs; i++) row!.push('')
       if (rs > 1) for (let i = 0; i < cs; i++) rowspans[at + i] = rs - 1
       continue

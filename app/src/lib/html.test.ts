@@ -39,6 +39,11 @@ describe('htmlToMarkdown', () => {
   it('keeps bulleted and numbered lists, nested ones too', () => {
     expect(htmlToMarkdown('<ul><li>a</li><li>b<ol><li>x</li><li>y</li></ol></li></ul>').md).toBe('- a\n- b\n  1. x\n  2. y')
   })
+  it('escapes backslashes before pipes in table cells', () => {
+    const { md } = htmlToMarkdown('<table><tr><th>a</th><th>b</th></tr><tr><td>x\\|y</td><td>z</td></tr></table>')
+    expect(md).toContain('| x\\\\\\|y | z |')
+  })
+
   it('keeps a table as a Markdown table with its header row', () => {
     const { md } = htmlToMarkdown('<table><tr><th>Week</th><th>Tickets</th></tr><tr><td>40</td><td>42</td></tr></table>')
     expect(md).toBe('| Week | Tickets |\n| --- | --- |\n| 40 | 42 |')
