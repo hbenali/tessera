@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat } from './matrix.svelte'
   import { ui } from './ui.svelte'
   import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
-  import { bridgeLabel } from './bridge'
+  import type { Bridge } from './bridge'
   import LayoutPicker from './LayoutPicker.svelte'
   import { ACCENTS } from './layout'
   import { HISTORY, JOIN_RULES, roleLabel } from './moderation'
@@ -19,8 +20,8 @@
   async function pickPhoto() {
     const f = photo?.files?.[0]
     if (!f || !r) return
-    if (!f.type.startsWith('image/')) { err = 'Choose an image file'; return }
-    try { await chat.setRoomAvatar(r.id, f) } catch (x) { err = x instanceof Error ? x.message : 'Could not upload' }
+    if (!f.type.startsWith('image/')) { err = t('Choose an image file'); return }
+    try { await chat.setRoomAvatar(r.id, f) } catch (x) { err = x instanceof Error ? x.message : t('Could not upload') }
   }
   async function save(e: Event) {
     e.preventDefault()
@@ -29,114 +30,116 @@
       if (name.trim() && name.trim() !== r.name) await chat.setRoomName(r.id, name)
       if (topic.trim() !== (r.topic ?? '')) await chat.setRoomTopic(r.id, topic)
       editing = false
-    } catch (x) { err = x instanceof Error ? x.message : 'Could not save' }
+    } catch (x) { err = x instanceof Error ? x.message : t('Could not save') }
   }
   let encConfirm = $state(false)
   let reporting = $state(false)
   let reason = $state('')
   let note = $state('')
-  const run = async (f: () => Promise<unknown>, ok = '') => { err = ''; note = ''; try { await f(); note = ok } catch (x) { err = x instanceof Error ? x.message : 'That did not work' } }
+  const run = async (f: () => Promise<unknown>, ok = '') => { err = ''; note = ''; try { await f(); note = ok } catch (x) { err = x instanceof Error ? x.message : t('That did not work') } }
+  const roleText = (l: number) => { const s = roleLabel(l); return s.startsWith('Custom (') ? t('Custom ({n})', { n: l }) : t(s) }
+  const bridgeText = (b: Bridge) => (b.channel ? t('Bridged to {network} · {channel}', { network: b.network, channel: b.channel }) : t('Bridged to {network}', { network: b.network }))
   let level = $state<'all' | 'mentions' | 'mute'>('all')
   $effect(() => { if (r) level = chat.roomNotifs(r.id) })
   async function pick(l: typeof level) { if (!r) return; level = l; await chat.setRoomNotifs(r.id, l) }
 </script>
 
 {#if r}
-  <aside aria-label="Room details">
-    <header><h2>Details</h2><button class="icon-btn" onclick={() => (ui.details = false)} aria-label="Close details"><Icon name="x" /></button></header>
+  <aside aria-label={t('Room details')}>
+    <header><h2>{t('Details')}</h2><button class="icon-btn" onclick={() => (ui.details = false)} aria-label={t('Close details')}><Icon name="x" /></button></header>
     <div class="hero"><Avatar name={r.name} size={64} round={r.isDM} src={r.avatar} /><h3>{r.name}</h3>{#if r.topic}<p>{r.topic}</p>{/if}
-      {#if canEdit && !r.isDM && !editing}<button class="btn ghost" onclick={startEdit}><Icon name="edit" size={14} /> Edit room</button>{/if}
+      {#if canEdit && !r.isDM && !editing}<button class="btn ghost" onclick={startEdit}><Icon name="edit" size={14} /> {t('Edit room')}</button>{/if}
     </div>
     {#if editing}
       <form class="edit" onsubmit={save}>
         <input type="file" accept="image/*" hidden bind:this={photo} onchange={pickPhoto} />
-        <button type="button" class="btn ghost" onclick={() => photo?.click()}>Change photo</button>
-        <label>Name<input bind:value={name} maxlength="100" required /></label>
-        <label>Topic<textarea bind:value={topic} rows="3" maxlength="500"></textarea></label>
+        <button type="button" class="btn ghost" onclick={() => photo?.click()}>{t('Change photo')}</button>
+        <label>{t('Name')}<input bind:value={name} maxlength="100" required /></label>
+        <label>{t('Topic')}<textarea bind:value={topic} rows="3" maxlength="500"></textarea></label>
         {#if err}<p class="err" role="alert">{err}</p>{/if}
-        <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" onclick={() => (editing = false)}>Cancel</button></div>
+        <div class="row"><button class="btn" type="submit">{t('Save')}</button><button class="btn ghost" type="button" onclick={() => (editing = false)}>{t('Cancel')}</button></div>
       </form>
     {/if}
-    {#if r.bridge}<div class="enc"><Icon name="link" size={16} />{bridgeLabel(r.bridge)}</div>{/if}
-    <div class="enc" class:on={r.encrypted}><Icon name={r.encrypted ? 'shield' : 'info'} size={16} />{r.encrypted ? 'End-to-end encrypted' : 'Not encrypted'}</div>
-    <button class="btn ghost fav" aria-pressed={r.favourite} onclick={() => chat.setFavourite(r.id, !r.favourite)}><Icon name="star" size={15} /> {r.favourite ? 'Remove from favourites' : 'Add to favourites'}</button>
-    <label class="quiet"><input type="checkbox" checked={chat.isQuiet(r.id)} onchange={(e) => chat.setQuiet(r.id, e.currentTarget.checked)} /> <span><b>Read quietly</b><small>Open this room and read everything without showing people that you have. Your unread count still clears.</small></span></label>
+    {#if r.bridge}<div class="enc"><Icon name="link" size={16} />{bridgeText(r.bridge)}</div>{/if}
+    <div class="enc" class:on={r.encrypted}><Icon name={r.encrypted ? 'shield' : 'info'} size={16} />{r.encrypted ? t('End-to-end encrypted') : t('Not encrypted')}</div>
+    <button class="btn ghost fav" aria-pressed={r.favourite} onclick={() => chat.setFavourite(r.id, !r.favourite)}><Icon name="star" size={15} /> {r.favourite ? t('Remove from favourites') : t('Add to favourites')}</button>
+    <label class="quiet"><input type="checkbox" checked={chat.isQuiet(r.id)} onchange={(e) => chat.setQuiet(r.id, e.currentTarget.checked)} /> <span><b>{t('Read quietly')}</b><small>{t('Open this room and read everything without showing people that you have. Your unread count still clears.')}</small></span></label>
     {#if chat.settings && !r.isDM}
       {@const st = chat.settings}
-      <h4 class="label">Room settings</h4>
-      <label class="set">Who can join
+      <h4 class="label">{t('Room settings')}</h4>
+      <label class="set">{t('Who can join')}
         <select disabled={!st.can.joinRules} value={st.joinRule} onchange={(e) => run(() => chat.setJoinRule(e.currentTarget.value as never))}>
-          {#each JOIN_RULES as [v, t, d] (v)}<option value={v} title={d}>{t}</option>{/each}
+          {#each JOIN_RULES as [v, lbl, d] (v)}<option value={v} title={t(d)}>{t(lbl)}</option>{/each}
         </select>
       </label>
-      <label class="set">Who can read the history
+      <label class="set">{t('Who can read the history')}
         <select disabled={!st.can.history} value={st.history} onchange={(e) => run(() => chat.setHistory(e.currentTarget.value as never))}>
-          {#each HISTORY as [v, t, d] (v)}<option value={v} title={d}>{t}</option>{/each}
+          {#each HISTORY as [v, lbl, d] (v)}<option value={v} title={t(d)}>{t(lbl)}</option>{/each}
         </select>
       </label>
       {#if !r.encrypted && st.can.encrypt}
         {#if encConfirm}
-          <p class="warn">Encryption cannot be turned off afterwards, and bridges and bots may stop working. Turn it on?</p>
-          <div class="row"><button class="btn" onclick={() => run(async () => { await chat.enableEncryption(); encConfirm = false }, 'Encryption is on')}>Turn on encryption</button><button class="btn ghost" onclick={() => (encConfirm = false)}>Cancel</button></div>
+          <p class="warn">{t('Encryption cannot be turned off afterwards, and bridges and bots may stop working. Turn it on?')}</p>
+          <div class="row"><button class="btn" onclick={() => run(async () => { await chat.enableEncryption(); encConfirm = false }, t('Encryption is on'))}>{t('Turn on encryption')}</button><button class="btn ghost" onclick={() => (encConfirm = false)}>{t('Cancel')}</button></div>
         {:else}
-          <button class="btn ghost" onclick={() => (encConfirm = true)}><Icon name="shield" size={15} /> Turn on encryption…</button>
+          <button class="btn ghost" onclick={() => (encConfirm = true)}><Icon name="shield" size={15} /> {t('Turn on encryption…')}</button>
         {/if}
       {/if}
       {#if err}<p class="err" role="alert">{err}</p>{:else if note}<p class="ok" role="status">{note}</p>{/if}
     {/if}
     {#if chat.spaces.length && !r.isDM}
       {@const sp = chat.spacesFor(r.id)}
-      <h4 class="label">Spaces</h4>
+      <h4 class="label">{t('Spaces')}</h4>
       <ul>
         {#each sp as s (s.id)}
-          <li><label class="mrow"><input type="checkbox" checked={s.has} disabled={!s.can} onchange={(e) => run(() => chat.setInSpace(s.id, r.id, e.currentTarget.checked))} /><span class="n">{s.name}</span>{#if !s.can}<small>no permission</small>{/if}</label></li>
+          <li><label class="mrow"><input type="checkbox" checked={s.has} disabled={!s.can} onchange={(e) => run(() => chat.setInSpace(s.id, r.id, e.currentTarget.checked))} /><span class="n">{s.name}</span>{#if !s.can}<small>{t('no permission')}</small>{/if}</label></li>
         {/each}
       </ul>
     {/if}
     {#if true}
-      <h4 class="label">Room theme</h4>
-      <LayoutPicker value={r.theme.layout ?? ui.layout} onpick={(l) => run(() => chat.setRoomTheme(r.id, { layout: l }))} label="Layout of this room" />
-      <div class="acc" role="radiogroup" aria-label="Accent of this room">
+      <h4 class="label">{t('Room theme')}</h4>
+      <LayoutPicker value={r.theme.layout ?? ui.layout} onpick={(l) => run(() => chat.setRoomTheme(r.id, { layout: l }))} label={t('Layout of this room')} />
+      <div class="acc" role="radiogroup" aria-label={t('Accent of this room')}>
         {#each ACCENTS as a (a.id)}
-          <button type="button" role="radio" aria-checked={r.theme.accent === a.id} class="sw" class:on={r.theme.accent === a.id} style="--c:{a.color}" title={a.label} aria-label={a.label} onclick={() => run(() => chat.setRoomTheme(r.id, { accent: r.theme.accent === a.id ? null : a.id }))}></button>
+          <button type="button" role="radio" aria-checked={r.theme.accent === a.id} class="sw" class:on={r.theme.accent === a.id} style="--c:{a.color}" title={t(a.label)} aria-label={t(a.label)} onclick={() => run(() => chat.setRoomTheme(r.id, { accent: r.theme.accent === a.id ? null : a.id }))}></button>
         {/each}
       </div>
-      {#if r.theme.layout || r.theme.accent}<button class="btn ghost sm" onclick={() => run(() => chat.setRoomTheme(r.id, { layout: null, accent: null }))}>Use my default look</button>{/if}
+      {#if r.theme.layout || r.theme.accent}<button class="btn ghost sm" onclick={() => run(() => chat.setRoomTheme(r.id, { layout: null, accent: null }))}>{t('Use my default look')}</button>{/if}
     {/if}
-    <h4 class="label">Notifications</h4>
-    <div class="seg" role="radiogroup" aria-label="Notifications for this room">
-      {#each [['all', 'All'], ['mentions', 'Mentions'], ['mute', 'Mute']] as [v, t] (v)}
-        <button role="radio" aria-checked={level === v} class:on={level === v} onclick={() => pick(v as typeof level)}>{t}</button>
+    <h4 class="label">{t('Notifications')}</h4>
+    <div class="seg" role="radiogroup" aria-label={t('Notifications for this room')}>
+      {#each [['all', 'All'], ['mentions', 'Mentions'], ['mute', 'Mute']] as [v, lbl] (v)}
+        <button role="radio" aria-checked={level === v} class:on={level === v} onclick={() => pick(v as typeof level)}>{t(lbl)}</button>
       {/each}
     </div>
-    <h4 class="label">{chat.members.length} {chat.members.length === 1 ? 'member' : 'members'}</h4>
+    <h4 class="label">{chat.members.length === 1 ? t('{n} member', { n: 1 }) : t('{n} members', { n: chat.members.length })}</h4>
     <ul>
       {#each chat.members as m (m.id)}
-        <li><button class="mrow" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openUserCard(m.id, b.left, b.bottom + 4, e.currentTarget) }}><Avatar name={m.name} size={28} round src={m.avatar} presence={m.id === chat.userId ? chat.myStatus : chat.presenceOf(m.id)} /><span class="n">{m.name}</span>{#if m.level >= 50}<span class="role">{roleLabel(m.level)}</span>{/if}{#if m.id === chat.userId}<span class="mono you">you</span>{/if}</button></li>
+        <li><button class="mrow" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openUserCard(m.id, b.left, b.bottom + 4, e.currentTarget) }}><Avatar name={m.name} size={28} round src={m.avatar} presence={m.id === chat.userId ? chat.myStatus : chat.presenceOf(m.id)} /><span class="n">{m.name}</span>{#if m.level >= 50}<span class="role">{roleText(m.level)}</span>{/if}{#if m.id === chat.userId}<span class="mono you">{t('you')}</span>{/if}</button></li>
       {/each}
     </ul>
     {#if chat.settings?.banned.length}
-      <h4 class="label">Banned ({chat.settings.banned.length})</h4>
+      <h4 class="label">{t('Banned ({n})', { n: chat.settings.banned.length })}</h4>
       <ul>
         {#each chat.settings.banned as b (b.id)}
-          <li><span class="n" title={b.reason ?? ''}>{b.name}{#if b.reason}<small> · {b.reason}</small>{/if}</span>{#if chat.mayBan(b.id) || chat.settings.can.powerLevels}<button class="btn ghost sm" onclick={() => run(() => chat.unban(b.id))}>Unban</button>{/if}</li>
+          <li><span class="n" title={b.reason ?? ''}>{b.name}{#if b.reason}<small> · {b.reason}</small>{/if}</span>{#if chat.mayBan(b.id) || chat.settings.can.powerLevels}<button class="btn ghost sm" onclick={() => run(() => chat.unban(b.id))}>{t('Unban')}</button>{/if}</li>
         {/each}
       </ul>
     {/if}
     <div class="actions">
       {#if confirm}
-        <p>Leave {r.name}?</p>
-        <button class="btn danger" onclick={() => chat.leaveRoom(r.id)}>Leave room</button>
-        <button class="btn ghost" onclick={() => (confirm = false)}>Cancel</button>
+        <p>{t('Leave {name}?', { name: r.name })}</p>
+        <button class="btn danger" onclick={() => chat.leaveRoom(r.id)}>{t('Leave room')}</button>
+        <button class="btn ghost" onclick={() => (confirm = false)}>{t('Cancel')}</button>
       {:else}
-        <button class="btn ghost" onclick={() => (confirm = true)}><Icon name="logout" size={15} /> Leave room</button>
+        <button class="btn ghost" onclick={() => (confirm = true)}><Icon name="logout" size={15} /> {t('Leave room')}</button>
       {/if}
       {#if reporting}
-        <label class="set">Why are you reporting this room?<textarea bind:value={reason} rows="2" maxlength="500"></textarea></label>
-        <button class="btn danger" disabled={!reason.trim()} onclick={() => run(async () => { await chat.reportRoom(reason); reporting = false; reason = '' }, 'Reported to your server administrators')}>Send report</button>
-        <button class="btn ghost" onclick={() => (reporting = false)}>Cancel</button>
+        <label class="set">{t('Why are you reporting this room?')}<textarea bind:value={reason} rows="2" maxlength="500"></textarea></label>
+        <button class="btn danger" disabled={!reason.trim()} onclick={() => run(async () => { await chat.reportRoom(reason); reporting = false; reason = '' }, t('Reported to your server administrators'))}>{t('Send report')}</button>
+        <button class="btn ghost" onclick={() => (reporting = false)}>{t('Cancel')}</button>
       {:else}
-        <button class="btn ghost" onclick={() => (reporting = true)}><Icon name="alert" size={15} /> Report room</button>
+        <button class="btn ghost" onclick={() => (reporting = true)}><Icon name="alert" size={15} /> {t('Report room')}</button>
       {/if}
     </div>
   </aside>

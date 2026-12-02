@@ -2,6 +2,7 @@
   import Login from './lib/Login.svelte'
   import { install } from './lib/install.svelte'
   import Skeleton from './lib/Skeleton.svelte'
+  import { t } from './lib/i18n.svelte'
 
   // The Matrix SDK and crypto module are large, so they load only once someone
   // signs in or a saved session needs resuming. The login page stays tiny.
@@ -33,7 +34,7 @@
 </script>
 
 {#if install.updated}
-  <div class="update" role="status">A new version of Tessera is ready. <button onclick={() => location.reload()}>Reload</button></div>
+  <div class="update" role="status">{t('A new version of Tessera is ready.')} <button onclick={() => location.reload()}>{t('Reload')}</button></div>
 {/if}
 
 {#if loggedIn}
@@ -42,7 +43,7 @@
   {:then { default: Shell }}
     <Shell />
   {:catch}
-    <div class="boot" role="alert">Tessera could not load. <button onclick={() => location.reload()}>Reload</button></div>
+    <div class="boot" role="alert">{t('Tessera could not load.')} <button onclick={() => location.reload()}>{t('Reload')}</button></div>
   {/await}
 {:else if !resuming}
   <Login {load} />

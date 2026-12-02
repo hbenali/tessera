@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat } from './matrix.svelte'
   import { ui } from './ui.svelte'
   import Avatar from './Avatar.svelte'
@@ -12,7 +13,7 @@
   const avatar = $derived(member?.avatar ?? fetched?.avatar)
   const me = $derived(at.id === chat.userId)
   const presence = $derived(me ? chat.myStatus : chat.presenceOf(at.id))
-  const label = $derived(presence === 'online' ? 'Online' : presence === 'unavailable' ? 'Away' : presence === 'offline' ? 'Offline' : '')
+  const label = $derived(presence === 'online' ? t('Online') : presence === 'unavailable' ? t('Away') : presence === 'offline' ? t('Offline') : '')
 
   let card: HTMLElement | undefined = $state()
   let left = $state(at.x)
@@ -23,10 +24,11 @@
   let reason = $state('')
   const level = $derived(chat.levelOf(at.id))
   const showMod = $derived(!me && !!member && (chat.mayKick(at.id) || chat.mayBan(at.id)))
+  const roleText = (l: number) => { const s = roleLabel(l); return s.startsWith('Custom (') ? t('Custom ({n})', { n: l }) : t(s) }
   const roles = [['member', 'Member'], ['moderator', 'Moderator'], ['admin', 'Admin']] as const
   async function act(f: () => Promise<unknown>, done = false) {
     err = ''
-    try { await f(); if (done) ui.userCard = null } catch (e) { err = e instanceof Error ? e.message : 'That did not work' }
+    try { await f(); if (done) ui.userCard = null } catch (e) { err = e instanceof Error ? e.message : t('That did not work') }
   }
 
   // Someone mentioned who is not in this room: ask the homeserver who they are.
@@ -60,10 +62,10 @@
     }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(at.id); copied = true; setTimeout(() => (copied = false), 1600) } catch { err = 'Could not copy' }
+    try { await navigator.clipboard.writeText(at.id); copied = true; setTimeout(() => (copied = false), 1600) } catch { err = t('Could not copy') }
   }
   async function message() {
-    try { await chat.startDM(at.id); ui.userCard = null } catch (e) { err = e instanceof Error ? e.message : 'Could not start the chat' }
+    try { await chat.startDM(at.id); ui.userCard = null } catch (e) { err = e instanceof Error ? e.message : t('Could not start the chat') }
   }
   function mention() {
     ui.mentionRequest = at.id
@@ -73,48 +75,48 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={close} oncontextmenu={(e) => { e.preventDefault(); close() }}></div>
-<div class="card" role="dialog" aria-label="Profile of {name}" tabindex="-1" bind:this={card} style="left:{left}px;top:{top}px" onkeydown={key}>
+<div class="card" role="dialog" aria-label={t('Profile of {name}', { name })} tabindex="-1" bind:this={card} style="left:{left}px;top:{top}px" onkeydown={key}>
   <div class="who">
     <Avatar {name} size={56} round src={avatar} presence={presence} />
     <div class="ids">
-      <b>{name}{#if me} <span class="you">you</span>{/if}</b>
+      <b>{name}{#if me} <span class="you">{t('you')}</span>{/if}</b>
       <span class="mono id">{at.id}</span>
       {#if label}<span class="state {presence}">{label}</span>{/if}
     </div>
   </div>
   <div class="acts">
     {#if !me}
-      <button class="btn" onclick={message}><Icon name="thread" size={15} /> Message</button>
-      <button class="btn ghost" onclick={mention}><Icon name="at" size={15} /> Mention</button>
+      <button class="btn" onclick={message}><Icon name="thread" size={15} /> {t('Message')}</button>
+      <button class="btn ghost" onclick={mention}><Icon name="at" size={15} /> {t('Mention')}</button>
     {/if}
-    <button class="btn ghost" onclick={copy}><Icon name={copied ? 'check' : 'link'} size={15} /> {copied ? 'Copied' : 'Copy ID'}</button>
+    <button class="btn ghost" onclick={copy}><Icon name={copied ? 'check' : 'link'} size={15} /> {copied ? t('Copied') : t('Copy ID')}</button>
   </div>
   {#if !me && !!member}
     <div class="mod">
-      <label class="role">Role
+      <label class="role">{t('Role')}
         <select value={roleOf(level)} disabled={!chat.settings?.can.powerLevels} onchange={(e) => { const r = e.currentTarget.value as keyof typeof ROLE_LEVEL; act(() => chat.setLevel(at.id, ROLE_LEVEL[r])) }}>
-          {#each roles as [v, t] (v)}<option value={v} disabled={!chat.maySetLevel(at.id, ROLE_LEVEL[v])}>{t}</option>{/each}
-          {#if roleOf(level) === 'custom'}<option value="custom" disabled>{roleLabel(level)}</option>{/if}
+          {#each roles as [v, lbl] (v)}<option value={v} disabled={!chat.maySetLevel(at.id, ROLE_LEVEL[v])}>{t(lbl)}</option>{/each}
+          {#if roleOf(level) === 'custom'}<option value="custom" disabled>{roleText(level)}</option>{/if}
         </select>
       </label>
     </div>
-  {:else if me}<p class="rolemine">{roleLabel(level)}</p>{/if}
+  {:else if me}<p class="rolemine">{roleText(level)}</p>{/if}
   {#if !me}
     <div class="acts safe">
-      <button class="btn ghost" onclick={() => act(() => chat.ignoreUser(at.id, !chat.isIgnored(at.id)))}><Icon name="eyeOff" size={15} /> {chat.isIgnored(at.id) ? 'Stop ignoring' : 'Ignore'}</button>
+      <button class="btn ghost" onclick={() => act(() => chat.ignoreUser(at.id, !chat.isIgnored(at.id)))}><Icon name="eyeOff" size={15} /> {chat.isIgnored(at.id) ? t('Stop ignoring') : t('Ignore')}</button>
     </div>
   {/if}
   {#if showMod}
     {#if confirm}
-      <label class="role">Reason (shown to them)<input bind:value={reason} maxlength="200" /></label>
+      <label class="role">{t('Reason (shown to them)')}<input bind:value={reason} maxlength="200" /></label>
       <div class="acts">
-        <button class="btn danger" onclick={() => act(() => (confirm === 'kick' ? chat.kick(at.id, reason) : chat.ban(at.id, reason)), true)}>{confirm === 'kick' ? 'Remove from room' : 'Ban from room'}</button>
-        <button class="btn ghost" onclick={() => (confirm = null)}>Cancel</button>
+        <button class="btn danger" onclick={() => act(() => (confirm === 'kick' ? chat.kick(at.id, reason) : chat.ban(at.id, reason)), true)}>{confirm === 'kick' ? t('Remove from room') : t('Ban from room')}</button>
+        <button class="btn ghost" onclick={() => (confirm = null)}>{t('Cancel')}</button>
       </div>
     {:else}
       <div class="acts">
-        {#if chat.mayKick(at.id)}<button class="btn ghost" onclick={() => (confirm = 'kick')}>Remove…</button>{/if}
-        {#if chat.mayBan(at.id)}<button class="btn ghost" onclick={() => (confirm = 'ban')}>Ban…</button>{/if}
+        {#if chat.mayKick(at.id)}<button class="btn ghost" onclick={() => (confirm = 'kick')}>{t('Remove…')}</button>{/if}
+        {#if chat.mayBan(at.id)}<button class="btn ghost" onclick={() => (confirm = 'ban')}>{t('Ban…')}</button>{/if}
       </div>
     {/if}
   {/if}

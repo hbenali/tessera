@@ -64,6 +64,7 @@
   let away = $state(false) // scrolled up from the newest message
   let typingTimer: ReturnType<typeof setTimeout> | undefined
 
+  const jump = $derived(t('Choose a room on the left, or press {key} to jump.', { key: '\u0001' }).split('\u0001'))
   const QUICK = ['👍', '❤️', '😂', '🎉']
   const fmt = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const status = $derived(seenLine(chat.messages, !!chat.active?.isDM, fmt))
@@ -295,9 +296,9 @@
     if (uploading) return
     notice = ''
     // Files go first, in order; if one fails, nothing else is sent and the text stays in the box.
-    if (tray.some((p) => !p.after) && !(await sendTray(tray.filter((p) => !p.after)))) { notice = 'A file could not be sent. Retry, or remove it from the tray.'; return }
-    if (!body.trim()) { if (tray.length && !(await sendTray())) notice = 'A file could not be sent. Retry, or remove it from the tray.'; chat.setTyping(false); return }
-    if (new TextEncoder().encode(body).length > MAX_BODY) { notice = 'This message is too long to send. Shorten it or split it in two; your text is still in the box.'; return }
+    if (tray.some((p) => !p.after) && !(await sendTray(tray.filter((p) => !p.after)))) { notice = t('A file could not be sent. Retry, or remove it from the tray.'); return }
+    if (!body.trim()) { if (tray.length && !(await sendTray())) notice = t('A file could not be sent. Retry, or remove it from the tray.'); chat.setTyping(false); return }
+    if (new TextEncoder().encode(body).length > MAX_BODY) { notice = t('This message is too long to send. Shorten it or split it in two; your text is still in the box.'); return }
     // "/word" is a command and never goes to the room by accident; a doubled slash sends a literal one.
     const parsed = editing ? null : parseCommand(body)
     // When a command cannot run, the text goes back in the box so it can be corrected instead of being lost.
@@ -308,16 +309,16 @@
       const { name, arg } = parsed.command
       try {
         if (name === 'invite') {
-          say(`Invited ${await chat.invitePerson(arg)}`)
+          say(t('Invited {name}', { name: await chat.invitePerson(arg) }))
         } else if (name === 'me') {
-          if (!arg) return putBack('Say what you are doing: /me waves')
+          if (!arg) return putBack(t('Say what you are doing: /me waves'))
           await chat.send(arg, replyTo?.id, 'm.emote').catch(() => {})
           replyTo = null
         } else if (name === 'shrug') {
           await chat.send(shrug(arg), replyTo?.id).catch(() => {})
           replyTo = null
         } else if (!isKnown(name)) {
-          return putBack(`Unknown command /${name}. Commands: ${COMMANDS.map((c) => c.usage).join(', ')}. To send a message that starts with a slash, double it: //${name}`)
+          return putBack(t('Unknown command /{name}. Commands: {commands}. To send a message that starts with a slash, double it: //{name}', { name, commands: COMMANDS.map((c) => c.usage).join(', ') }))
         }
       } catch (e) {
         return putBack(friendlyError(e))
@@ -331,7 +332,7 @@
       replyTo = null
     }
     // Pictures that came with pasted text follow it, in order.
-    if (tray.length && !(await sendTray())) notice = 'A picture could not be sent. Retry, or remove it from the tray.'
+    if (tray.length && !(await sendTray())) notice = t('A picture could not be sent. Retry, or remove it from the tray.')
     chat.setTyping(false)
   }
   // @-mention autocomplete: the word being typed, if it starts with @ at a word boundary.
@@ -455,16 +456,16 @@
   // Deleting is permanent: the first press arms the button, the second one deletes.
   let delArm = $state<string | null>(null)
   function armDelete(id: string) {
-    if (delArm !== id) { delArm = id; say('Press the bin again to delete this message'); setTimeout(() => { if (delArm === id) delArm = null }, 4000); return }
+    if (delArm !== id) { delArm = id; say(t('Press the bin again to delete this message')); setTimeout(() => { if (delArm === id) delArm = null }, 4000); return }
     delArm = null
-    chat.deleteMessage(id).catch(() => say('Could not delete the message'))
+    chat.deleteMessage(id).catch(() => say(t('Could not delete the message')))
   }
   async function copyLink(m: Msg) {
     try {
       await navigator.clipboard.writeText(chat.permalink(chat.activeRoom!, m.id))
-      toast = 'Link copied'
+      toast = t('Link copied')
     } catch {
-      toast = 'Could not copy the link'
+      toast = t('Could not copy the link')
     }
     setTimeout(() => (toast = ''), 1800)
   }
@@ -481,7 +482,7 @@
   async function addFiles(files: Iterable<File>, after = false) {
     if (!maxUpload) maxUpload = await chat.maxUploadSize()
     for (const file of files) {
-      if (maxUpload && file.size > maxUpload) { notice = `${file.name} is ${mb(file.size)}, and this server accepts files up to ${mb(maxUpload)}.`; continue }
+      if (maxUpload && file.size > maxUpload) { notice = t('{file} is {size}, and this server accepts files up to {max}.', { file: file.name, size: mb(file.size), max: mb(maxUpload) }); continue }
       tray.push({ id: nextId++, file, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined, progress: 0, after })
     }
     tick().then(() => area?.focus())
@@ -551,8 +552,8 @@
           }
           await addFiles(got, true)
           // addFiles skips (and tells about) a picture over the server's limit; any other miss is told here.
-          if (missed) notice = 'An image could not be retrieved and was not attached'
-          else if (got.length && tray.filter((p) => p.after).length < got.length) notice = 'An image could not be retrieved and was not attached'
+          if (missed) notice = t('An image could not be retrieved and was not attached')
+          else if (got.length && tray.filter((p) => p.after).length < got.length) notice = t('An image could not be retrieved and was not attached')
         }
         return
       }
@@ -585,7 +586,7 @@
     try {
       await chat.sendVoice(r, (l, t) => (voiceProgress = t ? l / t : 0))
     } catch (e) {
-      notice = `The voice message was not sent: ${friendlyError(e)}`
+      notice = t('The voice message was not sent: {why}', { why: friendlyError(e) })
     } finally {
       voiceProgress = null
     }
@@ -603,15 +604,15 @@
 
 {#snippet delivery(m: Msg)}
   {#if m.state === 'failed'}
-    <span class="tick st-failed" role="group" aria-label="This message was not sent">
-      <Icon name="alert" size={14} /><span class="note">Not sent</span>
-      <button onclick={() => chat.retrySend(m.id)}>Retry</button><button onclick={() => chat.discardUnsent(m.id)}>Delete</button>
+    <span class="tick st-failed" role="group" aria-label={t("This message was not sent")}>
+      <Icon name="alert" size={14} /><span class="note">{t("Not sent")}</span>
+      <button onclick={() => chat.retrySend(m.id)}>{t('Retry')}</button><button onclick={() => chat.discardUnsent(m.id)}>{t('Delete')}</button>
     </span>
   {:else if m.state && (m.state === 'sending' || ui.ticks === 'all' || (ui.ticks === 'latest' && m.id === lastMineId))}
-    {@const word = ({ sending: 'Sending', sent: 'Sent', seen: 'Seen' })[m.state]}
+    {@const word = ({ sending: t('Sending'), sent: t('Sent'), seen: t('Seen') })[m.state]}
     <!-- keyed so each change of state plays its small animation -->
     {#key m.state}
-      <span class="tick st-{m.state}" title={m.state === 'sending' ? 'Sending…' : `${word} ${fmt(m.ts)}`}>
+      <span class="tick st-{m.state}" title={m.state === 'sending' ? t('Sending…') : m.state === 'sent' ? t('Sent {time}', { time: fmt(m.ts) }) : t('Seen {time}', { time: fmt(m.ts) })}>
         {#if m.state === 'sending'}<span class="spin" aria-hidden="true"></span>{:else}<Icon name={m.state === 'seen' ? 'checks' : 'check'} size={15} />{/if}
         <span class="sr">{word}</span>
       </span>
@@ -621,55 +622,55 @@
 
 <svelte:window bind:innerWidth={vw} />
 <main class="main" style:--accent={roomAccent} style:--accent-ink={roomAccent ? '#ffffff' : undefined} style:--accent-text={roomAccent ? `color-mix(in srgb, ${roomAccent} 55%, var(--text))` : undefined} ondragover={(e) => e.preventDefault()} ondragenter={(e) => hasFiles(e) && dragDepth++} ondragleave={() => (dragDepth = Math.max(0, dragDepth - 1))} ondrop={drop}>
-  {#if dragDepth > 0 && chat.active}<div class="dropzone" aria-hidden="true"><span><Icon name="clip" size={22} /> Drop to attach</span></div>{/if}
+  {#if dragDepth > 0 && chat.active}<div class="dropzone" aria-hidden="true"><span><Icon name="clip" size={22} /> {t('Drop to attach')}</span></div>{/if}
   {#if !chat.active && chat.routeMissing}
-    <div class="empty"><Icon name="lock" size={40} /><h1>You are not in this room</h1><p class="mono">{chat.routeMissing}</p>
-      <button class="btn" onclick={() => chat.joinRoom(chat.routeMissing!).catch((e) => (notice = String(e.message ?? e)))}>Join room</button>
+    <div class="empty"><Icon name="lock" size={40} /><h1>{t('You are not in this room')}</h1><p class="mono">{chat.routeMissing}</p>
+      <button class="btn" onclick={() => chat.joinRoom(chat.routeMissing!).catch((e) => (notice = String(e.message ?? e)))}>{t('Join room')}</button>
       {#if notice}<p class="err" role="alert">{notice}</p>{/if}
     </div>
   {:else if !chat.active}
-    <div class="empty"><Icon name="hash" size={40} /><h1>Select a conversation</h1><p>Choose a room on the left, or press <kbd class="mono">Ctrl K</kbd> to jump.</p></div>
+    <div class="empty"><Icon name="hash" size={40} /><h1>{t('Select a conversation')}</h1><p>{jump[0]}<kbd class="mono">Ctrl K</kbd>{jump[1]}</p></div>
   {:else}
     <header>
-      <button class="icon-btn back" onclick={() => chat.closeRoom()} aria-label="Back to rooms"><Icon name="back" /></button>
+      <button class="icon-btn back" onclick={() => chat.closeRoom()} aria-label={t("Back to rooms")}><Icon name="back" /></button>
       <button class="icon-btn listbtn" class:on={ui.listHidden} onclick={() => ui.setListHidden(!ui.listHidden)} aria-label={ui.listHidden ? t('Show the room list') : t('Hide the room list')} aria-pressed={ui.listHidden} title="{ui.listHidden ? t('Show the room list') : t('Hide the room list')} (Ctrl+\)"><Icon name="sidebar" /></button>
       <span class="hdav"><Avatar name={chat.active.name} size={32} round={chat.active.isDM} src={chat.active.avatar} presence={chat.active.dmUser ? (chat.presenceOf(chat.active.dmUser) ?? 'offline') : undefined} /></span>
-      <div class="title"><h1>{chat.active.name}{#if chat.active.favourite}<span class="muted favmark" title="Favourite"><Icon name="star" size={14} /><span class="sr">Favourite</span></span>{/if}{#if chat.isQuiet(chat.active.id)}<span class="muted" title="Quiet reading: people are not shown that you read this room"><Icon name="eyeOff" size={14} /><span class="sr">Quiet reading</span></span>{/if}{#if chat.active.notifs === 'mute'}<span class="muted" title="Notifications are muted"><Icon name="bellOff" size={14} /><span class="sr">Muted</span></span>{/if}</h1>{#if chat.active.dmUser}<span class="topic">{({ online: 'Online', unavailable: 'Away', offline: 'Offline' })[chat.presenceOf(chat.active.dmUser) ?? 'offline']}</span>{:else if chat.active.topic}<span class="topic">{chat.active.topic}</span>{:else}<span class="topic">{chat.active.memberCount} {chat.active.memberCount === 1 ? 'member' : 'members'}</span>{/if}</div>
-      {#if chat.active.encrypted}<span class="enc" title="End-to-end encrypted"><Icon name="lock" size={13} /> Encrypted</span>{/if}
-{#if chat.active.isDM && calls.supported && !calls.active}<button class="icon-btn callbtn" onclick={() => calls.place(chat.active!.id, false).catch(() => {})} aria-label="Voice call" title="Voice call"><Icon name="phone" /></button><button class="icon-btn callbtn" onclick={() => calls.place(chat.active!.id, true).catch(() => {})} aria-label="Video call" title="Video call"><Icon name="video" /></button>{/if}
+      <div class="title"><h1>{chat.active.name}{#if chat.active.favourite}<span class="muted favmark" title={t("Favourite")}><Icon name="star" size={14} /><span class="sr">{t("Favourite")}</span></span>{/if}{#if chat.isQuiet(chat.active.id)}<span class="muted" title={t("Quiet reading: people are not shown that you read this room")}><Icon name="eyeOff" size={14} /><span class="sr">{t("Quiet reading")}</span></span>{/if}{#if chat.active.notifs === 'mute'}<span class="muted" title={t("Notifications are muted")}><Icon name="bellOff" size={14} /><span class="sr">{t("Muted")}</span></span>{/if}</h1>{#if chat.active.dmUser}<span class="topic">{({ online: t('Online'), unavailable: t('Away'), offline: t('Offline') })[chat.presenceOf(chat.active.dmUser) ?? 'offline']}</span>{:else if chat.active.topic}<span class="topic">{chat.active.topic}</span>{:else}<span class="topic">{chat.active.memberCount === 1 ? t('{n} member', { n: chat.active.memberCount }) : t('{n} members', { n: chat.active.memberCount })}</span>{/if}</div>
+      {#if chat.active.encrypted}<span class="enc" title={t("End-to-end encrypted")}><Icon name="lock" size={13} /> {t("Encrypted")}</span>{/if}
+{#if chat.active.isDM && calls.supported && !calls.active}<button class="icon-btn callbtn" onclick={() => calls.place(chat.active!.id, false).catch(() => {})} aria-label={t("Voice call")} title={t("Voice call")}><Icon name="phone" /></button><button class="icon-btn callbtn" onclick={() => calls.place(chat.active!.id, true).catch(() => {})} aria-label={t("Video call")} title={t("Video call")}><Icon name="video" /></button>{/if}
 <JumpMenu />
- <button class="icon-btn" class:on={ui.roomSearch} onclick={() => { ui.roomSearch = !ui.roomSearch; if (ui.roomSearch) { chat.closeThread(); ui.media = false } }} aria-label="Search in this room" aria-pressed={ui.roomSearch} title="Search in this room (Ctrl+Shift+F)"><Icon name="search" /></button>
+ <button class="icon-btn" class:on={ui.roomSearch} onclick={() => { ui.roomSearch = !ui.roomSearch; if (ui.roomSearch) { chat.closeThread(); ui.media = false } }} aria-label={t("Search in this room")} aria-pressed={ui.roomSearch} title={t("Search in this room (Ctrl+Shift+F)")}><Icon name="search" /></button>
       <button class="icon-btn" class:on={ui.media} onclick={() => { ui.media = !ui.media; if (ui.media) { chat.closeThread(); ui.roomSearch = false } }} aria-label={t('Shared media')} aria-pressed={ui.media} title={t('Shared media')}><Icon name="image" /></button>
-      <button class="icon-btn" aria-label="Room menu" aria-haspopup="menu" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openRoomMenu(chat.active!.id, b.right - 220, b.bottom + 4, e.currentTarget) }}><Icon name="more" /></button>
-      <button class="icon-btn" class:on={ui.details} onclick={() => { ui.details = !ui.details; if (ui.details) ui.media = false }} aria-label="Room details" aria-pressed={ui.details}><Icon name="info" /></button>
+      <button class="icon-btn" aria-label={t("Room menu")} aria-haspopup="menu" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openRoomMenu(chat.active!.id, b.right - 220, b.bottom + 4, e.currentTarget) }}><Icon name="more" /></button>
+      <button class="icon-btn" class:on={ui.details} onclick={() => { ui.details = !ui.details; if (ui.details) ui.media = false }} aria-label={t("Room details")} aria-pressed={ui.details}><Icon name="info" /></button>
     </header>
 
     {#if chat.pinned.length}
       <div class="pinbar">
-        <button class="pin-main" onclick={() => { const p = chat.pinned.at(-1)!; chat.focusEvent = p.id }} title="Jump to pinned message">
+        <button class="pin-main" onclick={() => { const p = chat.pinned.at(-1)!; chat.focusEvent = p.id }} title={t("Jump to pinned message")}>
           <Icon name="pin" size={14} /><b>{chat.pinned.at(-1)!.sender}</b><span>{chat.pinned.at(-1)!.body}</span>
         </button>
-        {#if chat.pinned.length > 1}<button class="pin-count" aria-expanded={pins} onclick={() => (pins = !pins)}>{chat.pinned.length} pinned</button>{/if}
+        {#if chat.pinned.length > 1}<button class="pin-count" aria-expanded={pins} onclick={() => (pins = !pins)}>{t('{n} pinned', { n: chat.pinned.length })}</button>{/if}
         {#if pins}
-          <ul class="pinlist" aria-label="Pinned messages">
+          <ul class="pinlist" aria-label={t("Pinned messages")}>
             {#each [...chat.pinned].reverse() as p (p.id)}
-              <li><button onclick={() => { chat.focusEvent = p.id; pins = false }}><b>{p.sender}</b><span>{p.body}</span></button>{#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(p.id)} aria-label="Unpin message from {p.sender}"><Icon name="x" size={14} /></button>{/if}</li>
+              <li><button onclick={() => { chat.focusEvent = p.id; pins = false }}><b>{p.sender}</b><span>{p.body}</span></button>{#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(p.id)} aria-label={t("Unpin message from {name}", { name: p.sender })}><Icon name="x" size={14} /></button>{/if}</li>
             {/each}
           </ul>
         {/if}
       </div>
     {/if}
-    {#if away}<button class="latest" onclick={() => { stick = true; scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }) }}><Icon name="chevron" size={14} /> Jump to latest</button>{/if}
+    {#if away}<button class="latest" onclick={() => { stick = true; scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }) }}><Icon name="chevron" size={14} /> {t("Jump to latest")}</button>{/if}
     <div class="scroll" data-layout={layout} bind:this={scroller} {onscroll} onloadcapture={() => stick && scroller?.scrollTo({ top: scroller.scrollHeight })}>
       {#if !chat.messages.length && !chat.ready}<Skeleton variant="timeline" />{/if}
-      {#if chat.loadingOlder}<div class="note">Loading earlier messages…</div>{/if}
+      {#if chat.loadingOlder}<div class="note">{t("Loading earlier messages…")}</div>{/if}
       {#if chat.olderError && !chat.loadingOlder}
-        <div class="note" role="alert">Could not load earlier messages. <button class="retry" onclick={() => chat.loadOlder()}>Try again</button></div>
+        <div class="note" role="alert">{t("Could not load earlier messages.")} <button class="retry" onclick={() => chat.loadOlder()}>{t("Try again")}</button></div>
       {/if}
       {#if chat.olderAvailable && !chat.olderError}
-        <div class="sentinel" bind:this={topEl} role="status">{chat.loadingOlder ? 'Loading earlier messages…' : ''}</div>
+        <div class="sentinel" bind:this={topEl} role="status">{chat.loadingOlder ? t('Loading earlier messages…') : ''}</div>
       {:else if rows.length}
-        <p class="start">This is the beginning of the conversation.</p>
+        <p class="start">{t("This is the beginning of the conversation.")}</p>
       {/if}
       <div class="rows" class:virt bind:this={rowsEl}>
       {#if virt}<div class="vpad" style:height="{win.top}px" aria-hidden="true"></div>{/if}
@@ -682,22 +683,22 @@
             {#if !cont}<!-- a mouse shortcut: the sender's name beside it is the accessible way to open the same card --><button class="avbtn" onclick={(e) => card(m.sender, e)} tabindex="-1" aria-hidden="true"><Avatar name={m.senderName} size={36} round src={m.senderAvatar} presence={m.mine ? undefined : chat.presenceOf(m.sender)} /></button>{:else}<time>{fmt(m.ts)}</time>{/if}
           </div>
           <div class="body">
-            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title="Pinned"><Icon name="pin" size={12} /> Pinned</span>{/if}</div>{/if}
-            {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title="Go to the replied message"><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? 'earlier message', chat.nameOf)}</button>{/if}
-            {#if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>Open in a map</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> (edited)</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
+            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}</div>{/if}
+            {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title={t("Go to the replied message")}><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? t('earlier message'), chat.nameOf)}</button>{/if}
+            {#if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
             {#if m.body && !m.attachment && !m.imageMxc && !m.audio && !m.poll && !m.location && !m.undecryptable}<LinkPreview body={m.body} encrypted={!!chat.active?.encrypted} />{/if}
-            {#if m.threadReplies}<button class="thread-link" onclick={() => chat.openThread(m.id)}><Icon name="thread" size={13} /> {m.threadReplies} {m.threadReplies === 1 ? 'reply' : 'replies'}</button>{/if}
+            {#if m.threadReplies}<button class="thread-link" onclick={() => chat.openThread(m.id)}><Icon name="thread" size={13} /> {m.threadReplies === 1 ? t('{n} reply', { n: m.threadReplies }) : t('{n} replies', { n: m.threadReplies })}</button>{/if}
             {#if m.seenBy?.length}
               {@const who = m.seenBy}
               {@const names = who.map((s) => s.name).join(', ')}
               {@const dm = !!chat.active?.isDM}
-              <div class="seen" title="Seen by {names}">
-                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label="Seen by {names}. Show who and when" onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
+              <div class="seen" title={t("Seen by {names}", { names })}>
+                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("Seen by {names}. Show who and when", { names })} onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
                   <span class="stack">{#each who.slice(0, 4) as s (s.id)}<Avatar name={s.name} size={16} round src={s.avatar} />{/each}</span>
-                  {#if dm && who[0].ts}<span class="when">Seen {fmt(who[0].ts)}</span>{:else if who.length > 4}<span class="when">+{who.length - 4}</span>{:else if dm}<span class="when">Seen</span>{/if}
+                  {#if dm && who[0].ts}<span class="when">{t("Seen {time}", { time: fmt(who[0].ts) })}</span>{:else if who.length > 4}<span class="when">+{who.length - 4}</span>{:else if dm}<span class="when">{t("Seen")}</span>{/if}
                 </button>
                 {#if seenFor === m.id}
-                  <ul class="seen-list" class:up={seenUp} aria-label="Seen by">
+                  <ul class="seen-list" class:up={seenUp} aria-label={t("Seen by")}>
                     {#each who as s (s.id)}<li><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
                   </ul>
                 {/if}
@@ -707,23 +708,23 @@
               <div class="reacts">{#each Object.entries(m.reactions) as [k, n] (k)}
                 {@const who = m.reactors[k] ?? []}
                 {@const mine = who.some((u) => u.id === chat.userId)}
-                {@const names = who.map((u) => (u.id === chat.userId ? 'You' : u.name)).join(', ')}
-                <button class:mine data-who={[emojiCode(k), names].filter(Boolean).join(' · ')} onclick={() => chat.react(m.id, k)} aria-pressed={mine} aria-label="{k} {n}: {names}. {mine ? 'Remove your reaction' : 'Add your reaction'}"><span>{k}</span> {n}</button>
+                {@const names = who.map((u) => (u.id === chat.userId ? t('You') : u.name)).join(', ')}
+                <button class:mine data-who={[emojiCode(k), names].filter(Boolean).join(' · ')} onclick={() => chat.react(m.id, k)} aria-pressed={mine} aria-label={mine ? t('{emoji} {n}: {names}. Remove your reaction', { emoji: k, n, names }) : t('{emoji} {n}: {names}. Add your reaction', { emoji: k, n, names })}><span>{k}</span> {n}</button>
               {/each}
-                <span class="pw addr"><button class="icon-btn addreact" onclick={() => (picker = picker === m.id + ':row' ? null : m.id + ':row')} aria-label="Add reaction"><Icon name="smilePlus" size={15} /></button>
+                <span class="pw addr"><button class="icon-btn addreact" onclick={() => (picker = picker === m.id + ':row' ? null : m.id + ':row')} aria-label={t("Add reaction")}><Icon name="smilePlus" size={15} /></button>
                   {#if picker === m.id + ':row'}<EmojiPicker onpick={(e) => chat.react(m.id, e)} onclose={() => (picker = null)} />{/if}</span></div>
             {/if}
           </div>
           <div class="tools">
-            {#each QUICK as e (e)}<button class="icon-btn quick" onclick={() => chat.react(m.id, e)} aria-label="React {e}">{e}</button>{/each}
-            <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === m.id ? null : m.id)} aria-label="More reactions"><Icon name="smile" size={16} /></button>
+            {#each QUICK as e (e)}<button class="icon-btn quick" onclick={() => chat.react(m.id, e)} aria-label={t("React {emoji}", { emoji: e })}>{e}</button>{/each}
+            <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === m.id ? null : m.id)} aria-label={t("More reactions")}><Icon name="smile" size={16} /></button>
               {#if picker === m.id}<EmojiPicker onpick={(e) => chat.react(m.id, e)} onclose={() => (picker = null)} />{/if}</span>
-            <button class="icon-btn" onclick={() => { replyTo = m; editing = null }} aria-label="Reply"><Icon name="reply" size={16} /></button>
-            {#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(m.id)} aria-label={m.pinned ? 'Unpin message' : 'Pin message'} aria-pressed={m.pinned}><Icon name="pin" size={16} /></button>{/if}
-            <button class="icon-btn" onclick={() => copyLink(m)} aria-label="Copy link to message"><Icon name="link" size={16} /></button>
-            <button class="icon-btn" onclick={() => chat.openThread(m.id)} aria-label="Reply in thread"><Icon name="thread" size={16} /></button>
-            {#if m.mine && !m.undecryptable}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(m.body) }} aria-label="Edit"><Icon name="edit" size={16} /></button>{/if}
-            {#if m.mine}<button class="icon-btn" class:on={delArm === m.id} onclick={() => armDelete(m.id)} onblur={() => { if (delArm === m.id) delArm = null }} aria-label={delArm === m.id ? 'Press again to delete this message' : 'Delete message'} title={delArm === m.id ? 'Press again to delete this message' : 'Delete message'}><Icon name="trash" size={16} /></button>{/if}
+            <button class="icon-btn" onclick={() => { replyTo = m; editing = null }} aria-label={t("Reply")}><Icon name="reply" size={16} /></button>
+            {#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(m.id)} aria-label={m.pinned ? t('Unpin message') : t('Pin message')} aria-pressed={m.pinned}><Icon name="pin" size={16} /></button>{/if}
+            <button class="icon-btn" onclick={() => copyLink(m)} aria-label={t("Copy link to message")}><Icon name="link" size={16} /></button>
+            <button class="icon-btn" onclick={() => chat.openThread(m.id)} aria-label={t("Reply in thread")}><Icon name="thread" size={16} /></button>
+            {#if m.mine && !m.undecryptable}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(m.body) }} aria-label={t("Edit")}><Icon name="edit" size={16} /></button>{/if}
+            {#if m.mine}<button class="icon-btn" class:on={delArm === m.id} onclick={() => armDelete(m.id)} onblur={() => { if (delArm === m.id) delArm = null }} aria-label={delArm === m.id ? t('Press again to delete this message') : t('Delete message')} title={delArm === m.id ? t('Press again to delete this message') : t('Delete message')}><Icon name="trash" size={16} /></button>{/if}
             <MessageMore {m} />
           </div>
         </article>
@@ -734,38 +735,38 @@
     </div>
 
     {#if toast || ui.toast}<div class="toast" role="status">{toast || ui.toast}</div>{/if}
-    <div class="typing" aria-live="polite">{#if chat.typing.length}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{chat.typing.length > 2 ? 'Several people are' : `${chat.typing.join(' and ')} ${chat.typing.length > 1 ? 'are' : 'is'}`} typing{:else if status}<span class="status st-{status.state}"><Icon name={status.state === 'seen' ? 'checks' : 'check'} size={13} />{status.text}</span>{/if}</div>
+    <div class="typing" aria-live="polite">{#if chat.typing.length}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{chat.typing.length > 2 ? t('Several people are typing') : chat.typing.length > 1 ? t('{a} and {b} are typing', { a: chat.typing[0], b: chat.typing[1] }) : t('{name} is typing', { name: chat.typing[0] })}{:else if status}<span class="status st-{status.state}"><Icon name={status.state === 'seen' ? 'checks' : 'check'} size={13} />{status.text}</span>{/if}</div>
     <footer>
       {#if notice}<div class="ctx err" role="alert">{notice}</div>{/if}
       <div class="composer">
-        {#if replyTo}<div class="ctx"><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName}</b><span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label="Cancel reply"><Icon name="x" size={14} /></button></div>{/if}
-        {#if editing}<div class="ctx"><Icon name="edit" size={14} /> Editing message<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label="Cancel edit"><Icon name="x" size={14} /></button></div>{/if}
+        {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
+        {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
         {#if suggestions.length}
-          <ul class="mentions" id="mention-list" role="listbox" aria-label={emojiQuery !== null && inviteQuery === null ? 'Emoji suggestions' : 'Mention suggestions'}>
+          <ul class="mentions" id="mention-list" role="listbox" aria-label={emojiQuery !== null && inviteQuery === null ? t('Emoji suggestions') : t('Mention suggestions')}>
             {#each suggestions as u, i (u.id)}
               <li role="option" aria-selected={i === sel} class:on={i === sel} onmousedown={(e) => { e.preventDefault(); complete(u) }}>{#if u.emoji}<span class="emo" aria-hidden="true">{u.emoji}</span><span>:{u.name}:</span>{:else}<Avatar name={u.name} size={22} round src={u.avatar} presence={chat.presenceOf(u.id)} /><span>{#each highlight(u.name, query ?? '') as p, i (i)}{#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span><small>{u.id}</small>{/if}</li>
             {/each}
           </ul>
         {/if}
         {#if tray.length}
-          <ul class="tray" aria-label="Files to send">
+          <ul class="tray" aria-label={t("Files to send")}>
             {#each tray as p (p.id)}
               <li class:bad={!!p.error}>
                 {#if p.preview}<img src={p.preview} alt="" />{:else}<span class="ico" aria-hidden="true"><Icon name="clip" size={18} /></span>{/if}
                 <span class="meta"><b>{p.file.name}</b><small>{p.error ?? (uploading && p.progress > 0 ? `${Math.round(p.progress * 100)}%` : mb(p.file.size))}</small></span>
-                {#if uploading && !p.error}<span class="bar" role="progressbar" aria-label="Uploading {p.file.name}" aria-valuenow={Math.round(p.progress * 100)} aria-valuemin="0" aria-valuemax="100"><i style="width:{Math.round(p.progress * 100)}%"></i></span>{/if}
-                <button class="icon-btn" onclick={() => removePending(p.id)} aria-label="Remove {p.file.name}" disabled={uploading && !p.error}><Icon name="x" size={14} /></button>
+                {#if uploading && !p.error}<span class="bar" role="progressbar" aria-label={t("Uploading {name}", { name: p.file.name })} aria-valuenow={Math.round(p.progress * 100)} aria-valuemin="0" aria-valuemax="100"><i style="width:{Math.round(p.progress * 100)}%"></i></span>{/if}
+                <button class="icon-btn" onclick={() => removePending(p.id)} aria-label={t("Remove {name}", { name: p.file.name })} disabled={uploading && !p.error}><Icon name="x" size={14} /></button>
               </li>
             {/each}
           </ul>
         {/if}
         {#if !recording && voiceProgress === null}
-          <div class="fmt" class:keep={ui.composerExpanded} role="toolbar" aria-label="Formatting">
-            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('**')} aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
-            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('*')} aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
-            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('~~')} aria-label="Strikethrough" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
-            <button class="icon-btn mono" onmousedown={(e) => e.preventDefault()} onclick={fmtCode} aria-label="Code" title="Code (Ctrl+E for inline)">&lt;/&gt;</button>
-            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={fmtQuote} aria-label="Quote" title="Quote">❝</button>
+          <div class="fmt" class:keep={ui.composerExpanded} role="toolbar" aria-label={t("Formatting")}>
+            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('**')} aria-label={t("Bold")} title={t("Bold (Ctrl+B)")}><b>B</b></button>
+            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('*')} aria-label={t("Italic")} title={t("Italic (Ctrl+I)")}><i>I</i></button>
+            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={() => mark('~~')} aria-label={t("Strikethrough")} title={t("Strikethrough (Ctrl+Shift+X)")}><s>S</s></button>
+            <button class="icon-btn mono" onmousedown={(e) => e.preventDefault()} onclick={fmtCode} aria-label={t("Code")} title={t("Code (Ctrl+E for inline)")}>&lt;/&gt;</button>
+            <button class="icon-btn" onmousedown={(e) => e.preventDefault()} onclick={fmtQuote} aria-label={t("Quote")} title={t("Quote")}>❝</button>
             <button class="icon-btn expand" onmousedown={(e) => e.preventDefault()} onclick={() => { ui.composerExpanded = !ui.composerExpanded; area?.focus() }} aria-label={ui.composerExpanded ? t('Shrink the message box') : t('Expand the message box')} aria-pressed={ui.composerExpanded} title={ui.composerExpanded ? t('Shrink the message box') : t('Expand the message box')}><Icon name={ui.composerExpanded ? 'collapse' : 'expand'} size={15} /></button>
           </div>
         {/if}
@@ -773,18 +774,18 @@
           {#if recording}
             <VoiceRecorder onsend={sendRecorded} oncancel={() => (recording = false)} onerror={(why) => { recording = false; notice = why }} />
           {:else if voiceProgress !== null}
-            <div class="sendingvoice" role="status"><span class="spin" aria-hidden="true"></span> Sending voice message… {Math.round(voiceProgress * 100)}%</div>
+            <div class="sendingvoice" role="status"><span class="spin" aria-hidden="true"></span> {t("Sending voice message… {pct}%", { pct: Math.round(voiceProgress * 100) })}</div>
           {:else}
           <ComposerMore onfiles={() => fileInput?.click()} />
           <input type="file" multiple hidden bind:this={fileInput} onchange={pick} />
           <div class="field"><div class="mirror" aria-hidden="true" bind:this={mirror}>{#each pieces as p, i (i)}{#if p.pill}<span class="pill">{p.t}</span>{:else}{p.t}{/if}{/each}</div>
-          <textarea rows="1" class:big={ui.composerExpanded} bind:this={area} bind:value={text} onscroll={syncScroll} onkeydown={keydown} onpaste={paste} oninput={() => (caret = area?.selectionStart ?? 0)} onclick={() => (caret = area?.selectionStart ?? 0)} role="combobox" aria-expanded={suggestions.length > 0} aria-controls="mention-list" aria-autocomplete="list" placeholder="Message {chat.active.name}" aria-label="Message"></textarea></div>
-          <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'composer' ? null : 'composer')} aria-label="Insert emoji"><Icon name="smile" /></button>
+          <textarea rows="1" class:big={ui.composerExpanded} bind:this={area} bind:value={text} onscroll={syncScroll} onkeydown={keydown} onpaste={paste} oninput={() => (caret = area?.selectionStart ?? 0)} onclick={() => (caret = area?.selectionStart ?? 0)} role="combobox" aria-expanded={suggestions.length > 0} aria-controls="mention-list" aria-autocomplete="list" placeholder={t("Message {name}", { name: chat.active.name })} aria-label={t("Message")}></textarea></div>
+          <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'composer' ? null : 'composer')} aria-label={t("Insert emoji")}><Icon name="smile" /></button>
             {#if picker === 'composer'}<EmojiPicker onpick={(e) => (text += e)} onclose={() => (picker = null)} />{/if}</span>
           {#if !text.trim() && !tray.length && micOk && !editing}
-            <button class="send mic" onclick={() => (recording = true)} aria-label="Record a voice message" title="Record a voice message"><Icon name="mic" size={18} /></button>
+            <button class="send mic" onclick={() => (recording = true)} aria-label={t("Record a voice message")} title={t("Record a voice message")}><Icon name="mic" size={18} /></button>
           {:else}
-            <button class="send" onclick={submit} disabled={(!text.trim() && !tray.length) || uploading} aria-label="Send message"><Icon name="send" size={17} /></button>
+            <button class="send" onclick={submit} disabled={(!text.trim() && !tray.length) || uploading} aria-label={t("Send message")}><Icon name="send" size={17} /></button>
           {/if}
           {/if}
         </div>

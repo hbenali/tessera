@@ -49,7 +49,7 @@
   }
   let status = $state(false)
   const STATUSES = [['online', 'Online'], ['unavailable', 'Away'], ['offline', 'Invisible']] as const
-  const untilLabel = (t: number) => new Date(t).toLocaleString([], new Date(t).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  const untilLabel = (ts: number) => new Date(ts).toLocaleString([], new Date(ts).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' })
   const tomorrow8 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d.getTime() }
   const DND_CHOICES: [string, () => number | null][] = [
     ['For 30 minutes', () => Date.now() + 30 * 60_000],
@@ -95,37 +95,37 @@
       <div class="item">
         <button class="row" class:rail aria-label={rail ? r.name : undefined} title={rail ? r.name : undefined} class:active={chat.activeRoom === r.id} class:unread={(r.unread > 0 && r.notifs !== 'mute') || r.markedUnread} class:muted={r.notifs === 'mute'} onclick={() => { if (ui.shared || ui.sharedFiles) { const text = ui.shared ?? ''; const files = ui.sharedFiles > 0; ui.shared = null; ui.sharedFiles = 0; chat.shareTo(r.id, text, files) } else chat.openRoom(r.id) }} oncontextmenu={(e) => { e.preventDefault(); ui.openRoomMenu(r.id, e.clientX, e.clientY, e.currentTarget) }}>
           <Avatar name={r.name} size={AV} round={r.isDM} src={r.avatar} presence={r.dmUser ? (chat.presenceOf(r.dmUser) ?? 'offline') : undefined} />
-          {#if rail && (r.unread || r.markedUnread)}<span class="rbadge" class:hl={r.highlight > 0 && r.notifs !== 'mute'} class:quiet={r.notifs === 'mute'} aria-hidden="true">{r.unread && (L.badge === 'count' || (r.highlight > 0 && r.notifs !== 'mute')) ? (r.unread > 99 ? '99+' : r.unread) : ''}</span><span class="sr">{r.unread ? `${r.unread} unread` : 'Marked as unread'}</span>{/if}
+          {#if rail && (r.unread || r.markedUnread)}<span class="rbadge" class:hl={r.highlight > 0 && r.notifs !== 'mute'} class:quiet={r.notifs === 'mute'} aria-hidden="true">{r.unread && (L.badge === 'count' || (r.highlight > 0 && r.notifs !== 'mute')) ? (r.unread > 99 ? '99+' : r.unread) : ''}</span><span class="sr">{r.unread ? t('{n} unread', { n: r.unread }) : t('Marked as unread')}</span>{/if}
           <span class="body">
             <span class="top">
               <span class="name">{r.name}</span>
               {#if L.icons}
-              {#if r.favourite}<span class="lock fav" title="Favourite"><Icon name="star" size={12} /><span class="sr">Favourite</span></span>{/if}
-              {#if r.encrypted}<span class="lock" title="End-to-end encrypted"><Icon name="lock" size={12} /></span>{/if}
-              {#if chat.isQuiet(r.id)}<span class="lock" title="Quiet reading"><Icon name="eyeOff" size={12} /><span class="sr">Quiet reading</span></span>{/if}
-            {#if r.notifs === 'mute'}<span class="lock" title="Notifications are muted"><Icon name="bellOff" size={12} /><span class="sr">Muted</span></span>{:else if r.notifs === 'mentions'}<span class="lock" title="Only mentions notify you"><Icon name="at" size={12} /><span class="sr">Mentions only</span></span>{/if}
+              {#if r.favourite}<span class="lock fav" title={t('Favourite')}><Icon name="star" size={12} /><span class="sr">{t('Favourite')}</span></span>{/if}
+              {#if r.encrypted}<span class="lock" title={t('End-to-end encrypted')}><Icon name="lock" size={12} /></span>{/if}
+              {#if chat.isQuiet(r.id)}<span class="lock" title={t('Quiet reading')}><Icon name="eyeOff" size={12} /><span class="sr">{t('Quiet reading')}</span></span>{/if}
+            {#if r.notifs === 'mute'}<span class="lock" title={t('Notifications are muted')}><Icon name="bellOff" size={12} /><span class="sr">{t('Muted')}</span></span>{:else if r.notifs === 'mentions'}<span class="lock" title={t('Only mentions notify you')}><Icon name="at" size={12} /><span class="sr">{t('Mentions only')}</span></span>{/if}
               {/if}
               <span class="time">{r.lastTs ? shortTime(r.lastTs) : ''}</span>
               {#if !L.previews}{@render badges(r)}{/if}
             </span>
             {#if L.previews}
             <span class="bottom">
-              {#if r.typing}<span class="preview typing" aria-live="polite">typing<i></i><i></i><i></i></span>{:else}{#if r.draft && chat.activeRoom !== r.id}<span class="preview"><span class="draft">{t("Draft:")}</span> {r.draft}</span>{:else}<span class="preview">{#if PREVIEW_ICON[r.previewKind]}<Icon name={PREVIEW_ICON[r.previewKind]!} size={13} />{/if}{r.preview || (r.previewLoading ? '' : r.topic ? r.topic : t('No messages yet'))}</span>{/if}{/if}
+              {#if r.typing}<span class="preview typing" aria-live="polite">{t('typing')}<i></i><i></i><i></i></span>{:else}{#if r.draft && chat.activeRoom !== r.id}<span class="preview"><span class="draft">{t("Draft:")}</span> {r.draft}</span>{:else}<span class="preview">{#if PREVIEW_ICON[r.previewKind]}<Icon name={PREVIEW_ICON[r.previewKind]!} size={13} />{/if}{r.preview || (r.previewLoading ? '' : r.topic ? r.topic : t('No messages yet'))}</span>{/if}{/if}
               {@render badges(r)}
             </span>
             {/if}
           </span>
         </button>
-        <button class="more icon-btn" aria-label="Options for {r.name}" aria-haspopup="menu" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openRoomMenu(r.id, b.left, b.bottom + 4, e.currentTarget) }}><Icon name="more" size={16} /></button>
+        <button class="more icon-btn" aria-label={t('Options for {name}', { name: r.name })} aria-haspopup="menu" onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); ui.openRoomMenu(r.id, b.left, b.bottom + 4, e.currentTarget) }}><Icon name="more" size={16} /></button>
       </div>
 {/snippet}
 
 {#snippet badges(r: RoomItem)}
-  {#if r.markedUnread && !r.unread}<span class="badge dotbadge" title="Marked as unread"><span class="sr">Marked as unread</span></span>{/if}
-  {#if r.unread}{@const hl = r.highlight > 0 && r.notifs !== 'mute'}<span class="badge" class:hl class:dot={L.badge === 'dot' && !hl} class:quiet={r.notifs === 'mute'}>{#if L.badge === 'dot' && !hl}<span class="sr">{r.unread} unread</span>{:else}{r.unread}{/if}</span>{/if}
+  {#if r.markedUnread && !r.unread}<span class="badge dotbadge" title={t('Marked as unread')}><span class="sr">{t('Marked as unread')}</span></span>{/if}
+  {#if r.unread}{@const hl = r.highlight > 0 && r.notifs !== 'mute'}<span class="badge" class:hl class:dot={L.badge === 'dot' && !hl} class:quiet={r.notifs === 'mute'}>{#if L.badge === 'dot' && !hl}<span class="sr">{t('{n} unread', { n: r.unread })}</span>{:else}{r.unread}{/if}</span>{/if}
 {/snippet}
 
-<aside class="sidebar" class:rail aria-label="Conversations" bind:this={box} data-rows={L.rows}>
+<aside class="sidebar" class:rail aria-label={t('Conversations')} bind:this={box} data-rows={L.rows}>
   <header>
     <div class="ws">
       <button class="switch" onclick={() => (switcher = !switcher)} aria-expanded={switcher} aria-haspopup="listbox">
@@ -141,23 +141,23 @@
         <Icon name="chevron" size={14} />
       </button>
       {#if switcher}
-        <div class="menu" role="listbox" aria-label="Show">
-          <div role="group" aria-label="Views">
+        <div class="menu" role="listbox" aria-label={t('Show')}>
+          <div role="group" aria-label={t('Views')}>
             {#each VIEWS as [v, label, icon] (v)}
               {@const on = !chat.activeSpace && view === v}
               <button role="option" aria-selected={on} onclick={() => pickView(v)}><Icon name={icon} size={15} />{t(label)}<span class="n">{v === 'all' ? '' : count(v) || ''}</span>{#if on}<Icon name="check" size={14} />{/if}</button>
             {/each}
           </div>
-          <div role="group" aria-label="Read state">
+          <div role="group" aria-label={t('Read state')}>
             <button role="option" aria-selected="false" disabled={!rooms.some((r) => r.unread > 0 || r.markedUnread)} onclick={async () => { switcher = false; await chat.markAllRead(rooms.map((r) => r.id)) }}><Icon name="checks" size={15} />{t("Mark all as read")}{#if rooms.filter((r) => r.unread > 0 || r.markedUnread).length}<span class="n">{rooms.filter((r) => r.unread > 0 || r.markedUnread).length}</span>{/if}</button>
           </div>
-          <div role="group" aria-label="Sort by"><span class="grp" aria-hidden="true">{t("Sort by")}</span>
+          <div role="group" aria-label={t('Sort by')}><span class="grp" aria-hidden="true">{t("Sort by")}</span>
             {#each ORDERS as [o, label] (o)}
               <button role="option" aria-selected={chat.roomOrder === o} onclick={() => { chat.setRoomOrder(o); switcher = false }}>{t(label)}{#if chat.roomOrder === o}<Icon name="check" size={14} />{/if}</button>
             {/each}
           </div>
           {#if chat.spaces.length}
-            <div role="group" aria-label="Spaces"><span class="grp" aria-hidden="true">{t("Spaces")}</span>
+            <div role="group" aria-label={t('Spaces')}><span class="grp" aria-hidden="true">{t("Spaces")}</span>
               {#each chat.spaces as s (s.id)}
                 <button role="option" aria-selected={chat.activeSpace === s.id} onclick={() => pick(s.id)}><Avatar name={s.name} size={20} src={s.avatar} />{s.name}{#if chat.activeSpace === s.id}<Icon name="check" size={14} />{/if}</button>
               {/each}
@@ -168,7 +168,7 @@
     </div>
     <span class="hbtns">
       <button class="icon-btn" class:on={display} onclick={() => (display = !display)} aria-label={t('List display')} aria-haspopup="dialog" aria-expanded={display} title={t('List display')}><Icon name="sliders" /></button>
-      <button class="icon-btn" onclick={() => ui.open('room')} aria-label="New room or message" title="New room or message"><Icon name="plus" /></button>
+      <button class="icon-btn" onclick={() => ui.open('room')} aria-label={t('New room or message')} title={t('New room or message')}><Icon name="plus" /></button>
     </span>
     {#if rail}<button class="icon-btn full" onclick={() => ui.setList({ rail: false })} aria-label={t('Show the full room list')} title={t('Show the full room list')}><Icon name="sidebar" /></button>{/if}
     {#if display}<ListDisplay {rail} onclose={() => (display = false)} />{/if}
@@ -178,15 +178,15 @@
 
 
   {#if ui.shared || ui.sharedFiles}
-    <div class="share" role="status"><b>Share to…</b><span class="what">{(ui.shared ?? '').slice(0, 120)}{#if ui.sharedFiles}{ui.shared ? ' · ' : ''}{ui.sharedFiles} {ui.sharedFiles === 1 ? 'file' : 'files'}{/if}</span><span class="hint">Pick a conversation below.</span><button class="btn ghost sm" onclick={() => { ui.shared = null; ui.sharedFiles = 0; clearShared(); try { sessionStorage.removeItem('tessera.share'); sessionStorage.removeItem('tessera.share.files') } catch { /* nothing */ } }}>Cancel</button></div>
+    <div class="share" role="status"><b>{t('Share to…')}</b><span class="what">{(ui.shared ?? '').slice(0, 120)}{#if ui.sharedFiles}{ui.shared ? ' · ' : ''}{ui.sharedFiles === 1 ? t('{n} file', { n: 1 }) : t('{n} files', { n: ui.sharedFiles })}{/if}</span><span class="hint">{t('Pick a conversation below.')}</span><button class="btn ghost sm" onclick={() => { ui.shared = null; ui.sharedFiles = 0; clearShared(); try { sessionStorage.removeItem('tessera.share'); sessionStorage.removeItem('tessera.share.files') } catch { /* nothing */ } }}>{t('Cancel')}</button></div>
   {/if}
-  <nav class="list" aria-label="Rooms" data-rows={L.rows}>
+  <nav class="list" aria-label={t('Rooms')} data-rows={L.rows}>
     {#each invites as r (r.id)}
       <div class="invite">
         <Avatar name={r.name} size={36} src={r.avatar} />
         <div class="meta"><b>{r.name}</b><span>{t("Invitation")}</span></div>
         <button class="btn" onclick={() => chat.acceptInvite(r.id)}>{t("Join")}</button>
-        <button class="icon-btn" onclick={() => chat.declineInvite(r.id)} aria-label="Decline invitation"><Icon name="x" size={16} /></button>
+        <button class="icon-btn" onclick={() => chat.declineInvite(r.id)} aria-label={t('Decline invitation')}><Icon name="x" size={16} /></button>
       </div>
     {/each}
     {#if sections}
@@ -203,15 +203,15 @@
     {#if !chat.ready && !chat.rooms.length}
       <Skeleton variant="list" />
     {:else if !rooms.length && !invites.length}
-      <p class="empty">{view === 'unread' ? t('You are all caught up.') : view === 'mentions' ? t('No one has mentioned you.') : view === 'favourites' ? 'Star a room in its details to find it here.' : t('Nothing here yet.')}</p>
+      <p class="empty">{view === 'unread' ? t('You are all caught up.') : view === 'mentions' ? t('No one has mentioned you.') : view === 'favourites' ? t('Star a room in its details to find it here.') : t('Nothing here yet.')}</p>
     {/if}
   </nav>
 
   <footer>
     
     <div class="mewrap">
-      <button class="me" title="Change your status" onclick={() => (status = !status)} aria-expanded={status} aria-haspopup="menu">
-        <Avatar name={chat.me.name || chat.userId.replace('@', '')} size={28} round src={chat.me.avatar} presence={chat.myStatus} /><span>{chat.me.name || chat.userId}</span>{#if chat.dndActive}<span class="dnd" title={chat.manualDnd ? 'Do not disturb is on' : 'Quiet hours are on'}><Icon name="moon" size={14} /><span class="sr">{chat.manualDnd ? 'Do not disturb is on' : 'Quiet hours are on'}</span></span>{/if}
+      <button class="me" title={t('Change your status')} onclick={() => (status = !status)} aria-expanded={status} aria-haspopup="menu">
+        <Avatar name={chat.me.name || chat.userId.replace('@', '')} size={28} round src={chat.me.avatar} presence={chat.myStatus} /><span>{chat.me.name || chat.userId}</span>{#if chat.dndActive}<span class="dnd" title={chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}><Icon name="moon" size={14} /><span class="sr">{chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}</span></span>{/if}
       </button>
       {#if status}
         <div class="menu up" role="menu">
@@ -219,19 +219,19 @@
             <button role="menuitemradio" aria-checked={chat.myStatus === v} onclick={() => setStatus(v)}><span class="pip {v}"></span>{t(lbl)}{#if chat.myStatus === v}<Icon name="check" size={14} />{/if}</button>
           {/each}
           <div class="grp" role="presentation" aria-hidden="true">{t("Do not disturb")}</div>
-          {#if chat.quietNow && !chat.manualDnd}<button role="menuitem" class="dndnow" aria-disabled="true" tabindex="-1">Quiet hours are on until {chat.schedule.to}</button>{/if}
+          {#if chat.quietNow && !chat.manualDnd}<button role="menuitem" class="dndnow" aria-disabled="true" tabindex="-1">{t('Quiet hours are on until {time}', { time: chat.schedule.to })}</button>{/if}
           {#if chat.manualDnd}
-            <button role="menuitem" class="dndnow" aria-disabled="true" tabindex="-1">On {chat.dnd?.until ? `until ${untilLabel(chat.dnd.until)}` : 'until you turn it off'}</button>
+            <button role="menuitem" class="dndnow" aria-disabled="true" tabindex="-1">{chat.dnd?.until ? t('On until {time}', { time: untilLabel(chat.dnd.until) }) : t('On until you turn it off')}</button>
             <button role="menuitem" onclick={() => { chat.endDnd(); status = false }}><Icon name="bell" size={14} />{t("Turn off")}</button>
           {:else}
             {#each DND_CHOICES as [label, until] (label)}
-              <button role="menuitem" onclick={() => { chat.setDnd(until()); status = false }}><Icon name="moon" size={14} />{label}</button>
+              <button role="menuitem" onclick={() => { chat.setDnd(until()); status = false }}><Icon name="moon" size={14} />{t(label)}</button>
             {/each}
           {/if}
           <div class="sep" role="separator"></div>
           <div class="grp" role="presentation" aria-hidden="true">{t("Accounts")}</div>
           {#each chat.accounts.filter((a) => a.userId !== chat.userId) as a (a.userId)}
-            <button role="menuitem" onclick={() => chat.switchTo(a.userId)}><Avatar name={a.name || a.userId} size={20} round />{t("Switch to")} {a.name || a.userId}</button>
+            <button role="menuitem" onclick={() => chat.switchTo(a.userId)}><Avatar name={a.name || a.userId} size={20} round />{t('Switch to {name}', { name: a.name || a.userId })}</button>
           {/each}
           <button role="menuitem" onclick={() => chat.addAccount()}><Icon name="plus" size={14} />{t("Add an account")}</button>
           <div class="sep" role="separator"></div>
@@ -239,9 +239,9 @@
         </div>
       {/if}
     </div>
-    <button class="icon-btn" onclick={() => ui.open('explore')} aria-label="Explore public rooms" title="Explore public rooms"><Icon name="users" /></button>
-    <button class="icon-btn" onclick={() => ui.open('join')} aria-label="Join a room by address" title="Join a room"><Icon name="hash" /></button>
-    <button class="icon-btn" onclick={() => (ui.modal = 'settings')} aria-label="Settings" title="Settings"><Icon name="sliders" /></button>
+    <button class="icon-btn" onclick={() => ui.open('explore')} aria-label={t('Explore public rooms')} title={t('Explore public rooms')}><Icon name="users" /></button>
+    <button class="icon-btn" onclick={() => ui.open('join')} aria-label={t('Join a room by address')} title={t('Join a room')}><Icon name="hash" /></button>
+    <button class="icon-btn" onclick={() => (ui.modal = 'settings')} aria-label={t('Settings')} title={t('Settings')}><Icon name="sliders" /></button>
   </footer>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   {#if !rail}<div class="resize" role="separator" aria-orientation="vertical" aria-label={t('Resize the room list')} aria-valuenow={L.width} aria-valuemin={WIDTH.min} aria-valuemax={WIDTH.max} tabindex="0" onpointerdown={startResize} onkeydown={resizeKey} ondblclick={() => ui.setList({ width: WIDTH.dflt })}></div>{/if}

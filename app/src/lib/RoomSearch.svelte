@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat, type MessageHit } from './matrix.svelte'
   import { highlight } from './highlight'
   import { plainMentions } from './mentions'
@@ -62,18 +63,18 @@
   // A new term or room starts over; the server is asked a beat after typing stops.
   $effect(() => {
     const id = room?.id
-    const t = term
+    const q2 = term
     const opts = serverOpts
     clearTimeout(timer)
     remote = []
     next = undefined
     failed = false
-    if (!id || t.length < 2 || room?.encrypted) { searching = false; return }
+    if (!id || q2.length < 2 || room?.encrypted) { searching = false; return }
     searching = true
     const ticket = ++token
     timer = setTimeout(async () => {
       try {
-        const r = await chat.searchRoom(id, t, undefined, opts)
+        const r = await chat.searchRoom(id, q2, undefined, opts)
         if (ticket === token) { remote = r.hits; next = r.next }
       } catch {
         if (ticket === token) failed = true
@@ -100,11 +101,11 @@
   }
   $effect(() => {
     const id = room?.id
-    const t = term
+    const q2 = term
     scanToken++ // a new term or room cancels the walk in progress
     scanned = 0
     scanning = false
-    if (!id || t.length < 2 || !room?.encrypted) return
+    if (!id || q2.length < 2 || !room?.encrypted) return
     const w = setTimeout(() => scan(PAGE_BUDGET), 400)
     return () => clearTimeout(w)
   })
@@ -148,42 +149,42 @@
 </script>
 
 {#if room}
-  <aside aria-label="Search in {room.name}">
+  <aside aria-label={t('Search in {name}', { name: room.name })}>
     <header>
-      <h2>Search</h2>
-      <button class="icon-btn" onclick={() => (ui.roomSearch = false)} aria-label="Close search"><Icon name="x" /></button>
+      <h2>{t('Search')}</h2>
+      <button class="icon-btn" onclick={() => (ui.roomSearch = false)} aria-label={t('Close search')}><Icon name="x" /></button>
     </header>
     <div class="field">
       <Icon name="search" size={15} />
-      <input use:focus bind:value={q} onkeydown={(e) => e.key === 'Escape' && (ui.roomSearch = false)} placeholder="Search in {room.name}" aria-label="Search messages in {room.name}" />
-      {#if q}<button class="icon-btn" onclick={() => (q = '')} aria-label="Clear search"><Icon name="x" size={14} /></button>{/if}
+      <input use:focus bind:value={q} onkeydown={(e) => e.key === 'Escape' && (ui.roomSearch = false)} placeholder={t('Search in {name}', { name: room.name })} aria-label={t('Search messages in {name}', { name: room.name })} />
+      {#if q}<button class="icon-btn" onclick={() => (q = '')} aria-label={t('Clear search')}><Icon name="x" size={14} /></button>{/if}
     </div>
 
-    <button class="advtoggle" aria-expanded={adv} onclick={toggleAdv}>{adv ? 'Simple search' : 'Advanced'}{#if active} <span class="dot" title="Filters are on"></span><span class="sr">Filters are on</span>{/if}</button>
+    <button class="advtoggle" aria-expanded={adv} onclick={toggleAdv}>{adv ? t('Simple search') : t('Advanced')}{#if active} <span class="dot" title={t('Filters are on')}></span><span class="sr">{t('Filters are on')}</span>{/if}</button>
     {#if adv}
       <div class="filters">
-        <label>From
+        <label>{t('From')}
           <select bind:value={from}>
-            <option value="">Anyone</option>
+            <option value="">{t('Anyone')}</option>
             {#each chat.members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
         </label>
-        <label>Has
+        <label>{t('Has')}
           <select bind:value={has}>
-            <option value="any">Anything</option>
-            <option value="link">A link</option>
-            <option value="image">An image</option>
-            <option value="file">A file</option>
+            <option value="any">{t('Anything')}</option>
+            <option value="link">{t('A link')}</option>
+            <option value="image">{t('An image')}</option>
+            <option value="file">{t('A file')}</option>
           </select>
         </label>
-        <label>After<input type="date" bind:value={after} max={before || undefined} /></label>
-        <label>Before<input type="date" bind:value={before} min={after || undefined} /></label>
-        <label class="chk"><input type="checkbox" bind:checked={mine} /> Mentions me</label>
-        {#if active}<button class="reset" onclick={reset}>Clear filters</button>{/if}
+        <label>{t('After')}<input type="date" bind:value={after} max={before || undefined} /></label>
+        <label>{t('Before')}<input type="date" bind:value={before} min={after || undefined} /></label>
+        <label class="chk"><input type="checkbox" bind:checked={mine} /> {t('Mentions me')}</label>
+        {#if active}<button class="reset" onclick={reset}>{t('Clear filters')}</button>{/if}
       </div>
     {/if}
 
-    <div class="results" role="list" aria-label="Results">
+    <div class="results" role="list" aria-label={t('Results')}>
       {#each hits as h (h.eventId)}
         <div role="listitem">
           <button class="hit" onclick={() => pick(h)}>
@@ -196,21 +197,21 @@
         </div>
       {/each}
       {#if next && hits.length}
-        <button class="more" onclick={loadMore} disabled={more}>{more ? 'Loading…' : 'Load more'}</button>
+        <button class="more" onclick={loadMore} disabled={more}>{more ? t('Loading…') : t('Load more')}</button>
       {/if}
     </div>
 
     <p class="status" role="status">
-      {#if term.length < 2}Type at least two letters.
-      {:else if searching || scanning}Searching{room.encrypted ? ' earlier history' : ''}…
-      {:else if !hits.length}{active ? 'Nothing matches these filters.' : 'Nothing found in this room.'}
-      {:else}{hits.length} {hits.length === 1 ? 'message' : 'messages'}{next ? ' so far' : ''}.{/if}
-      {#if failed} The server search failed; showing what this device has.{/if}
+      {#if term.length < 2}{t('Type at least two letters.')}
+      {:else if searching || scanning}{room.encrypted ? t('Searching earlier history…') : t('Searching…')}
+      {:else if !hits.length}{active ? t('Nothing matches these filters.') : t('Nothing found in this room.')}
+      {:else}{hits.length === 1 ? (next ? t('{n} message so far.', { n: 1 }) : t('{n} message.', { n: 1 })) : next ? t('{n} messages so far.', { n: hits.length }) : t('{n} messages.', { n: hits.length })}{/if}
+      {#if failed} {t('The server search failed; showing what this device has.')}{/if}
     </p>
     {#if room.encrypted}
-      <p class="fine">This room is encrypted, so the server cannot search it. Tessera reads its history on this device instead{chat.olderAvailable ? ', going back a little at a time' : ' (the whole history is loaded)'}.</p>
-      {#if chat.olderError}<p class="fine" role="alert">Earlier messages could not be loaded. <button class="more inline" onclick={() => scan(PAGE_BUDGET)}>Try again</button></p>
-      {:else if chat.olderAvailable && !scanning && term.length >= 2}<button class="more" onclick={() => scan(PAGE_BUDGET)}>Search further back</button>{/if}
+      <p class="fine">{chat.olderAvailable ? t('This room is encrypted, so the server cannot search it. Tessera reads its history on this device instead, going back a little at a time.') : t('This room is encrypted, so the server cannot search it. Tessera reads its history on this device instead (the whole history is loaded).')}</p>
+      {#if chat.olderError}<p class="fine" role="alert">{t('Earlier messages could not be loaded.')} <button class="more inline" onclick={() => scan(PAGE_BUDGET)}>{t('Try again')}</button></p>
+      {:else if chat.olderAvailable && !scanning && term.length >= 2}<button class="more" onclick={() => scan(PAGE_BUDGET)}>{t('Search further back')}</button>{/if}
     {/if}
   </aside>
 {/if}

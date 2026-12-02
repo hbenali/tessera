@@ -1,3 +1,4 @@
+import { t } from './i18n.svelte'
 // Membership and profile events (joins, leaves, name and avatar changes): kept out of a room's activity, and shown in the timeline only when asked.
 export interface MemberEvent {
   sender: string
@@ -13,17 +14,17 @@ export function memberNotice(e: MemberEvent, nameOf: (id: string) => string): st
   const name = (c: Record<string, unknown> | undefined) => (typeof c?.displayname === 'string' && c.displayname ? c.displayname : '')
   const who = name(e.content) || nameOf(e.stateKey)
   if (now === 'join' && was === 'join') {
-    if (name(e.content) !== name(e.prev)) return name(e.content) ? `${name(e.prev) || e.stateKey} changed their name to ${name(e.content)}` : `${name(e.prev) || e.stateKey} removed their name`
-    if ((e.content.avatar_url ?? '') !== (e.prev?.avatar_url ?? '')) return `${who} changed their avatar`
+    if (name(e.content) !== name(e.prev)) return name(e.content) ? t('{old} changed their name to {new}', { old: name(e.prev) || e.stateKey, new: name(e.content) }) : t('{name} removed their name', { name: name(e.prev) || e.stateKey })
+    if ((e.content.avatar_url ?? '') !== (e.prev?.avatar_url ?? '')) return t('{name} changed their avatar', { name: who })
     return null
   }
-  if (now === 'join') return `${who} joined`
-  if (now === 'invite') return `${nameOf(e.stateKey)} was invited`
-  if (now === 'ban') return `${nameOf(e.stateKey)} was banned`
+  if (now === 'join') return t('{name} joined', { name: who })
+  if (now === 'invite') return t('{name} was invited', { name: nameOf(e.stateKey) })
+  if (now === 'ban') return t('{name} was banned', { name: nameOf(e.stateKey) })
   if (now === 'leave') {
-    if (was === 'ban') return `${nameOf(e.stateKey)} was unbanned`
-    if (was === 'invite' && e.sender !== e.stateKey) return `${nameOf(e.stateKey)}'s invitation was withdrawn`
-    return e.sender === e.stateKey ? `${who} left` : `${nameOf(e.stateKey)} was removed`
+    if (was === 'ban') return t('{name} was unbanned', { name: nameOf(e.stateKey) })
+    if (was === 'invite' && e.sender !== e.stateKey) return t('{name}\'s invitation was withdrawn', { name: nameOf(e.stateKey) })
+    return e.sender === e.stateKey ? t('{name} left', { name: who }) : t('{name} was removed', { name: nameOf(e.stateKey) })
   }
   return null
 }

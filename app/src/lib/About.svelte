@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chat } from './matrix.svelte'
   import { install } from './install.svelte'
+  import { t } from './i18n.svelte'
 
   const REPO = 'https://github.com/hbenali/tessera'
   const SITE = 'https://www.hbenali.ovh'
@@ -21,14 +22,14 @@
   const built = new Date(__BUILD_DATE__).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 
   async function check() {
-    checking = 'Checking…'
+    checking = t('Checking…')
     try {
       const reg = await navigator.serviceWorker.getRegistration()
       await reg?.update()
       await new Promise((r) => setTimeout(r, 1500))
-      checking = install.updated ? 'A new version is ready. Reload to use it.' : 'You are up to date.'
+      checking = install.updated ? t('A new version is ready. Reload to use it.') : t('You are up to date.')
     } catch {
-      checking = 'Could not check. Are you offline?'
+      checking = t('Could not check. Are you offline?')
     }
   }
 
@@ -57,39 +58,39 @@
   <img src="/icon-192.png" alt="" width="56" height="56" />
   <div>
     <h3>Tessera <span class="ver mono">{__APP_VERSION__}</span></h3>
-    <p class="hint">A fast, private Matrix chat client by Houssem Ben Ali. Build <span class="mono">{__BUILD_COMMIT__}</span>, {built}.</p>
+    <p class="hint">{#each t('A fast, private Matrix chat client by Houssem Ben Ali. Build {commit}, {built}.', { built }).split(/(\{commit\})/) as part}{#if part === '{commit}'}<span class="mono">{__BUILD_COMMIT__}</span>{:else}{part}{/if}{/each}</p>
   </div>
 </div>
 
 <p class="links">
   <a href={SITE} target="_blank" rel="noopener noreferrer">www.hbenali.ovh</a>
-  <a href={REPO} target="_blank" rel="noopener noreferrer">Source code</a>
-  <a href="{REPO}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licence (MIT)</a>
-  <a href="{REPO}/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Report a vulnerability</a>
-  <a href="{REPO}/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
+  <a href={REPO} target="_blank" rel="noopener noreferrer">{t('Source code')}</a>
+  <a href="{REPO}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">{t('Licence (MIT)')}</a>
+  <a href="{REPO}/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">{t('Report a vulnerability')}</a>
+  <a href="{REPO}/issues" target="_blank" rel="noopener noreferrer">{t('Report a problem')}</a>
 </p>
 
-<h3 class="label">This session</h3>
+<h3 class="label">{t('This session')}</h3>
 <dl>
-  <dt>User</dt><dd class="mono">{chat.userId}</dd>
-  <dt>Homeserver</dt><dd class="mono">{chat.client?.getHomeserverUrl()}</dd>
-  <dt>Matrix spec</dt><dd class="mono">{serverSpec || '…'}</dd>
-  <dt>Device</dt><dd class="mono">{chat.client?.getDeviceId()}</dd>
-  {#if deviceKey}<dt>Session key</dt><dd class="mono key">{deviceKey}</dd>{/if}
+  <dt>{t('User')}</dt><dd class="mono">{chat.userId}</dd>
+  <dt>{t('Homeserver')}</dt><dd class="mono">{chat.client?.getHomeserverUrl()}</dd>
+  <dt>{t('Matrix spec')}</dt><dd class="mono">{serverSpec || '…'}</dd>
+  <dt>{t('Device')}</dt><dd class="mono">{chat.client?.getDeviceId()}</dd>
+  {#if deviceKey}<dt>{t('Session key')}</dt><dd class="mono key">{deviceKey}</dd>{/if}
 </dl>
 
-<h3 class="label">Built with</h3>
+<h3 class="label">{t('Built with')}</h3>
 <dl>
   <dt>matrix-js-sdk</dt><dd class="mono">{__SDK_VERSION__}</dd>
-  <dt>Encryption</dt><dd class="mono">{rustCrypto || '…'}</dd>
+  <dt>{t('Encryption')}</dt><dd class="mono">{rustCrypto || '…'}</dd>
 </dl>
 
 <div class="row">
-  <button class="btn" onclick={check}>Check for updates</button>
-  <button class="btn ghost" onclick={copy}>{copied ? 'Copied' : 'Copy details for a bug report'}</button>
+  <button class="btn" onclick={check}>{t('Check for updates')}</button>
+  <button class="btn ghost" onclick={copy}>{copied ? t('Copied') : t('Copy details for a bug report')}</button>
 </div>
 {#if checking}<p class="hint" role="status">{checking}</p>{/if}
-<p class="hint">The copied details contain no access token or private key. The session key is a public fingerprint you can compare when verifying this device.</p>
+<p class="hint">{t('The copied details contain no access token or private key. The session key is a public fingerprint you can compare when verifying this device.')}</p>
 
 <style>
   .head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; } .head img { border-radius: 12px; } h3 { margin: 0; } .ver { font-size: 12px; color: var(--muted); font-weight: 400; }

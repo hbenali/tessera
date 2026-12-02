@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { originalOf } from './media'
   import type { EncryptedFile } from './attachments'
   import Icon from './Icon.svelte'
@@ -47,7 +48,7 @@
       audio.addEventListener('loadedmetadata', () => { if (!duration && Number.isFinite(audio!.duration)) measured = audio!.duration })
       return audio
     } catch {
-      failed = 'This audio could not be loaded.'
+      failed = t('This audio could not be loaded.')
     } finally {
       loading = false
     }
@@ -58,7 +59,7 @@
     if (a.paused) {
       // stop whatever else is playing
       window.dispatchEvent(new CustomEvent('tessera:play', { detail: a }))
-      await a.play().catch(() => (failed = 'This browser could not play the audio.'))
+      await a.play().catch(() => (failed = t('This browser could not play the audio.')))
     } else a.pause()
   }
   $effect(() => {
@@ -91,15 +92,15 @@
 </script>
 
 <div class="player" class:voice>
-  <button class="play" onclick={toggle} aria-label={playing ? 'Pause' : voice ? 'Play voice message' : `Play ${name}`} disabled={loading}>
+  <button class="play" onclick={toggle} aria-label={playing ? t('Pause') : voice ? t('Play voice message') : t('Play {name}', { name })} disabled={loading}>
     {#if loading}<span class="spin" aria-hidden="true"></span>{:else}<Icon name={playing ? 'pause' : 'play'} size={18} />{/if}
   </button>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="wave" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax={Math.round(total)} aria-valuenow={Math.round(time)} aria-valuetext="{fmt(time)} of {fmt(total)}" onclick={onBars} onkeydown={key}>
+  <div class="wave" role="slider" tabindex="0" aria-label={t("Position")} aria-valuemin="0" aria-valuemax={Math.round(total)} aria-valuenow={Math.round(time)} aria-valuetext={t("{time} of {total}", { time: fmt(time), total: fmt(total) })} onclick={onBars} onkeydown={key}>
     {#each bars as h, i (i)}<i class:done={(i + 0.5) / BARS <= progress} style="height:{Math.round(h * 100)}%"></i>{/each}
   </div>
   <span class="time mono">{playing || time > 0 ? fmt(time) : total ? fmt(total) : ''}</span>
-  <button class="speed" onclick={faster} aria-label="Playback speed, now {rate} times. Change" title="Playback speed">{rate}×</button>
+  <button class="speed" onclick={faster} aria-label={t("Playback speed, now {rate} times. Change", { rate })} title={t("Playback speed")}>{rate}×</button>
 </div>
 {#if !voice}<div class="cap">{name}</div>{/if}
 {#if failed}<div class="err" role="alert">{failed}</div>{/if}

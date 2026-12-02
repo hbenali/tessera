@@ -1,13 +1,14 @@
 /** Slash commands typed in the message box. Pure, so the rules are easy to test. */
+import { t } from './i18n.svelte'
 export interface Command {
   name: string
   arg: string
 }
 
 export const COMMANDS: { name: string; usage: string; help: string }[] = [
-  { name: 'invite', usage: '/invite @person', help: 'Invite someone to this room, by Matrix id, short name or display name' },
-  { name: 'me', usage: '/me text', help: 'Say something about yourself in the third person' },
-  { name: 'shrug', usage: '/shrug [text]', help: 'Add ¯\\_(ツ)_/¯ to a message' },
+  { name: 'invite', usage: '/invite @person', get help() { return t('Invite someone to this room, by Matrix id, short name or display name') } },
+  { name: 'me', usage: '/me text', get help() { return t('Say something about yourself in the third person') } },
+  { name: 'shrug', usage: '/shrug [text]', get help() { return t('Add ¯\\_(ツ)_/¯ to a message') } },
 ]
 
 export type Parsed = { command: Command } | { send: string } | null

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { originalOf, thumb } from './media'
   import type { EncryptedFile } from './attachments'
   let { mxc, alt, file, onopen }: { mxc: string; alt: string; file?: EncryptedFile; onopen?: (opener: HTMLElement) => void } = $props()
@@ -19,7 +20,7 @@
   })
 </script>
 
-{#if url}<button class="open" onclick={(e) => onopen?.(e.currentTarget)} aria-label="Open image: {alt}" aria-haspopup="dialog"><img src={url} alt="" /></button>{:else}<div class="ph" role="img" aria-label={alt}>{failed ? 'Image unavailable' : ''}</div>{/if}
+{#if url}<button class="open" onclick={(e) => onopen?.(e.currentTarget)} aria-label={t("Open image: {alt}", { alt })} aria-haspopup="dialog"><img src={url} alt="" /></button>{:else}<div class="ph" role="img" aria-label={alt}>{failed ? t('Image unavailable') : ''}</div>{/if}
 
 <style>
   .open { display: block; padding: 0; margin-top: 4px; border-radius: 10px; cursor: zoom-in; } .open img { margin-top: 0; }

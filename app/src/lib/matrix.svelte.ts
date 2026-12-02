@@ -1,3 +1,4 @@
+import { t } from './i18n.svelte'
 import { allDrafts, clearDrafts, setDraft } from './drafts'
 import { describe as describePreview, isPreviewable, previewLine, sortRooms, stripReplyFallback, type PreviewKind, type RoomOrder } from './roompreview'
 import { inviteTarget } from './commands'
@@ -42,7 +43,7 @@ const SESSION_KEY = 'tessera.session'
 
 /** Strip SDK noise ("MatrixError: [403] ... (url)") so people see the server's own message. */
 export const friendlyError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(/^\w*Error:\s*(\[\d+\]\s*)?/, '').replace(/\s*\(https?:[^)]*\)\s*$/, '') || 'Something went wrong'
+  (e instanceof Error ? e.message : String(e)).replace(/^\w*Error:\s*(\[\d+\]\s*)?/, '').replace(/\s*\(https?:[^)]*\)\s*$/, '') || t('Something went wrong')
 
 export interface Session {
   baseUrl: string
@@ -349,7 +350,7 @@ class Chat {
         this.offline = false
         if (wasOffline) void this.resendUnsent()
       } else if (state === 'ERROR' || state === 'RECONNECTING') {
-        this.error = 'Connection lost, retrying…'
+        this.error = t('Connection lost, retrying…')
         this.offline = true
       }
     })
@@ -996,9 +997,9 @@ class Chat {
         sender,
         senderName: room.getMember(sender)?.name ?? sender,
         body: bad
-          ? 'Cannot decrypt this message. It was probably sent before this device had access to the room keys. Verify this session or restore your recovery key in Settings.'
+          ? t('Cannot decrypt this message. It was probably sent before this device had access to the room keys. Verify this session or restore your recovery key in Settings.')
           : encrypted
-            ? 'Decrypting…'
+            ? t('Decrypting…')
             : (edits.get(id) ?? content.body ?? ''),
         html: bad || encrypted ? undefined : foreignHtml((editContent.get(id) ?? content) as Record<string, unknown>),
         undecryptable: bad,
@@ -1114,14 +1115,14 @@ class Chat {
     } catch (e) {
       const err = e as sdk.MatrixError
       if (err?.httpStatus !== 401 || !err.data?.flows) throw e
-      if (!password) throw new Error('Enter your account password to confirm')
+      if (!password) throw new Error(t('Enter your account password to confirm'))
       const flows = err.data.flows as { stages: string[] }[]
       if (!flows.some((f) => f.stages.every((st) => st === 'm.login.password')))
-        throw new Error('Your homeserver asks for a way to confirm that Tessera cannot do yet (for example single sign-on). Use your homeserver\'s own account page.')
+        throw new Error(t('Your homeserver asks for a way to confirm that Tessera cannot do yet (for example single sign-on). Use your homeserver\'s own account page.'))
       try {
         return await call({ type: 'm.login.password', identifier: { type: 'm.id.user', user: this.userId }, password, session: err.data.session } as sdk.AuthDict)
       } catch (e2) {
-        if ((e2 as sdk.MatrixError)?.httpStatus === 401) throw new Error('That password is not right')
+        if ((e2 as sdk.MatrixError)?.httpStatus === 401) throw new Error(t('That password is not right'))
         throw e2
       }
     }
@@ -1164,12 +1165,12 @@ class Chat {
   /** The keys of every encrypted room this device can read, as an Element-compatible file protected by a passphrase. */
   async exportKeys(passphrase: string): Promise<string> {
     const crypto = this.client?.getCrypto()
-    if (!crypto) throw new Error('Encryption is not ready yet')
+    if (!crypto) throw new Error(t('Encryption is not ready yet'))
     return encryptKeyFile(await crypto.exportRoomKeysAsJson(), passphrase)
   }
   async importKeys(file: string, passphrase: string) {
     const crypto = this.client?.getCrypto()
-    if (!crypto) throw new Error('Encryption is not ready yet')
+    if (!crypto) throw new Error(t('Encryption is not ready yet'))
     await crypto.importRoomKeysAsJson(await decryptKeyFile(file, passphrase))
   }
 
@@ -1192,7 +1193,7 @@ class Chat {
   /** Copy a message into another room. Replies, threads and edit markers are left behind. */
   async forwardMessage(id: string, toRoom: string) {
     const ev = this.eventOf(id)
-    if (!ev) throw new Error('That message is not loaded any more')
+    if (!ev) throw new Error(t('That message is not loaded any more'))
     const r = forwardContent(ev.getContent(), !!this.client!.isRoomEncrypted(toRoom))
     if ('error' in r) throw new Error(r.error)
     await this.client!.sendMessage(toRoom, r.content as never)
@@ -1200,7 +1201,7 @@ class Chat {
   /** Share a message with one conversation: an optional comment first, then the message with "Shared from <author>" above it. */
   async shareMessage(id: string, toRoom: string, comment = '') {
     const ev = this.eventOf(id)
-    if (!ev) throw new Error('That message is not loaded any more')
+    if (!ev) throw new Error(t('That message is not loaded any more'))
     const sender = ev.getSender() ?? ''
     const author = this.client?.getRoom(this.activeRoom ?? '')?.getMember(sender)?.name ?? sender
     const r = shareContent(ev.getContent(), !!this.client!.isRoomEncrypted(toRoom), author)
@@ -1391,11 +1392,11 @@ class Chat {
   /** A matrix: link opened in Tessera: go to the room (or event), or offer to message the person. It never acts without a click. */
   async openMatrixLink(uri: string) {
     const link = parseMatrixUri(uri)
-    if (!link) { this.error = 'That Matrix link is not one Tessera can open.'; return }
+    if (!link) { this.error = t('That Matrix link is not one Tessera can open.'); return }
     if (link.kind === 'user') { ui.newPrefill = link.id; ui.open('dm'); return }
     let room = link.ref
     if (room.startsWith('#')) {
-      try { room = (await this.client!.getRoomIdForAlias(room)).room_id } catch { this.error = `Could not find ${link.ref}.`; return }
+      try { room = (await this.client!.getRoomIdForAlias(room)).room_id } catch { this.error = t('Could not find {ref}.', { ref: link.ref }); return }
     }
     location.hash = format({ room, event: link.event })
   }
@@ -1528,7 +1529,7 @@ class Chat {
     beep(actions.tweaks?.highlight ? 'mention' : 'message', { room: ev.getRoomId() ?? undefined })
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     const room = c.getRoom(ev.getRoomId())
-    const body = ev.getContent().msgtype === 'm.text' ? plainMarkdown(plainMentions(ev.getContent().body, (id) => room?.getMember(id)?.name)) : 'Sent an attachment'
+    const body = ev.getContent().msgtype === 'm.text' ? plainMarkdown(plainMentions(ev.getContent().body, (id) => room?.getMember(id)?.name)) : t('Sent an attachment')
     const n = new Notification(room?.name ?? 'Tessera', { body: `${room?.getMember(ev.getSender() ?? '')?.name ?? ''}: ${body}`, tag: ev.getRoomId() ?? undefined })
     n.onclick = () => { window.focus(); if (ev.getRoomId()) this.openRoom(ev.getRoomId()!) }
   }
@@ -1720,7 +1721,7 @@ class Chat {
 
   /** Subscribe this browser and tell the homeserver to send events to the push gateway. Needs notification permission. */
   async enablePush(cfg: PushConfig) {
-    if (Notification.permission !== 'granted') throw new Error('Notifications are not allowed in this browser')
+    if (Notification.permission !== 'granted') throw new Error(t('Notifications are not allowed in this browser'))
     const sub = await subscribe(cfg)
     await this.storeSession()
     await this.client!.setPusher({
@@ -2026,18 +2027,18 @@ class Chat {
   /** /invite: work out who is meant (a full id, or a name found in the user directory), check, invite, and say who. */
   async invitePerson(arg: string): Promise<string> {
     const room = this.activeRoom ? this.client?.getRoom(this.activeRoom) : null
-    if (!room) throw new Error('Open a room first')
-    const t = inviteTarget(arg)
-    if (!t) throw new Error('Say who to invite: /invite @person')
+    if (!room) throw new Error(t('Open a room first'))
+    const target = inviteTarget(arg)
+    if (!target) throw new Error(t('Say who to invite: /invite @person'))
     let who: { id: string; name: string }
-    if ('id' in t) who = { id: t.id, name: this.nameOf(t.id) ?? t.id }
+    if ('id' in target) who = { id: target.id, name: this.nameOf(target.id) ?? target.id }
     else {
-      const found = await this.searchUsers(t.search)
-      const lower = t.search.toLowerCase()
+      const found = await this.searchUsers(target.search)
+      const lower = target.search.toLowerCase()
       const exact = found.filter((u) => u.name.toLowerCase() === lower || u.id.toLowerCase().startsWith(`@${lower}:`))
       const pool = exact.length ? exact : found
-      if (!pool.length) throw new Error(`No one found for "${t.search}". Try their full Matrix id, like @name:server.`)
-      if (pool.length > 1) throw new Error(`More than one person matches "${t.search}": ${pool.slice(0, 4).map((u) => `${u.name} (${u.id})`).join(', ')}. Use the full Matrix id.`)
+      if (!pool.length) throw new Error(t('No one found for “{name}”. Try their full Matrix id, like @name:server.', { name: target.search }))
+      if (pool.length > 1) throw new Error(t('More than one person matches “{name}”: {list}. Use the full Matrix id.', { name: target.search, list: pool.slice(0, 4).map((u) => `${u.name} (${u.id})`).join(', ') }))
       who = pool[0]
     }
     const state = room.getMember(who.id)?.membership

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Placeholder shapes while the app loads: the same layout the app will have, so nothing jumps when it arrives.
   let { variant = 'app' }: { variant?: 'app' | 'list' | 'timeline' } = $props()
+  import { t } from './i18n.svelte'
   import { readSnapshot } from './snapshot'
   import { initials, shortTime, tileBg, ui } from './ui.svelte'
   import { RAIL_WIDTH } from './listprefs'
@@ -47,7 +48,7 @@
 {:else if variant === 'timeline'}
   {@render timeline()}
 {:else}
-  <div class="app" class:hidden style:--list-w="{listW}px" role="status" aria-live="polite" aria-label="Loading Tessera">
+  <div class="app" class:hidden style:--list-w="{listW}px" role="status" aria-live="polite" aria-label={t("Loading Tessera")}>
     <aside class:rail>
       <div class="head"><span class="av sh"></span><i class="sh" style="width:90px"></i></div>
       <div class="search sh"></div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import Modal from './Modal.svelte'
   import QrCode from './QrCode.svelte'
   import QrScanner from './QrScanner.svelte'
@@ -23,47 +24,47 @@
       const { decode } = await import('./qr')
       const bytes = decode(g.getImageData(0, 0, c.width, c.height))
       if (bytes) await security.scan(bytes)
-      else security.scanError = 'No QR code was found in that image.'
+      else security.scanError = t('No QR code was found in that image.')
     } catch {
-      security.scanError = 'That file could not be read as an image.'
+      security.scanError = t('That file could not be read as an image.')
     }
   }
 </script>
 
 {#if security.request}
-  <Modal title="Verify session" onclose={() => security.cancel()}>
+  <Modal title={t('Verify session')} onclose={() => security.cancel()}>
     {#if security.sas}
-      <p>Check that these symbols match on your other device.</p>
+      <p>{t('Check that these symbols match on your other device.')}</p>
       <div class="emoji">{#each security.sas.emoji as [e, n] (n)}<div><span>{e}</span><small class="mono">{n}</small></div>{/each}</div>
-      <div class="row"><button class="btn" onclick={() => security.sas?.confirm()}>They match</button><button class="btn ghost" onclick={() => security.sas?.mismatch()}>They do not</button></div>
+      <div class="row"><button class="btn" onclick={() => security.sas?.confirm()}>{t('They match')}</button><button class="btn ghost" onclick={() => security.sas?.mismatch()}>{t('They do not')}</button></div>
     {:else if security.reciprocate}
-      <p>Your other device scanned this code. Does it say the scan worked?</p>
-      <div class="row"><button class="btn" onclick={() => security.reciprocate?.confirm()}>Yes, it did</button><button class="btn ghost" onclick={() => security.reciprocate?.cancel()}>No</button></div>
+      <p>{t('Your other device scanned this code. Does it say the scan worked?')}</p>
+      <div class="row"><button class="btn" onclick={() => security.reciprocate?.confirm()}>{t('Yes, it did')}</button><button class="btn ghost" onclick={() => security.reciprocate?.cancel()}>{t('No')}</button></div>
     {:else if security.phase === P.Requested && !security.request.initiatedByMe}
-      <p>Another session is asking to verify.</p>
-      <div class="row"><button class="btn" onclick={() => security.accept()}>Accept</button><button class="btn ghost" onclick={() => security.cancel()}>Decline</button></div>
+      <p>{t('Another session is asking to verify.')}</p>
+      <div class="row"><button class="btn" onclick={() => security.accept()}>{t('Accept')}</button><button class="btn ghost" onclick={() => security.cancel()}>{t('Decline')}</button></div>
     {:else if security.phase === P.Ready}
       {#if security.qr}
-        <p>Scan this code with your other device.</p>
-        <QrCode bytes={security.qr} label="QR code to scan with your other device" />
-        <p class="or">Or scan the code it shows</p>
+        <p>{t('Scan this code with your other device.')}</p>
+        <QrCode bytes={security.qr} label={t('QR code to scan with your other device')} />
+        <p class="or">{t('Or scan the code it shows')}</p>
       {:else}
-        <p>Choose how to verify.</p>
+        <p>{t('Choose how to verify.')}</p>
       {/if}
       {#if camera}<QrScanner onscan={(b) => { camera = false; security.scan(b) }} />{/if}
       <div class="row wrap">
-        <button class="btn ghost" onclick={() => (camera = !camera)} aria-pressed={camera}>{camera ? 'Stop camera' : 'Scan with camera'}</button>
+        <button class="btn ghost" onclick={() => (camera = !camera)} aria-pressed={camera}>{camera ? t('Stop camera') : t('Scan with camera')}</button>
         <input type="file" accept="image/*" hidden bind:this={file} onchange={fromImage} />
-        <button class="btn ghost" onclick={() => file?.click()}>Use a screenshot</button>
-        <button class="btn ghost" onclick={() => security.startEmoji()}>Compare emoji instead</button>
+        <button class="btn ghost" onclick={() => file?.click()}>{t('Use a screenshot')}</button>
+        <button class="btn ghost" onclick={() => security.startEmoji()}>{t('Compare emoji instead')}</button>
       </div>
       {#if security.scanError}<p class="err" role="alert">{security.scanError}</p>{/if}
     {:else if security.phase === P.Done}
-      <p>Verified.</p><button class="btn" onclick={() => security.dismiss()}>Done</button>
+      <p>{t('Verified.')}</p><button class="btn" onclick={() => security.dismiss()}>{t('Done')}</button>
     {:else if security.phase === P.Cancelled}
-      <p>Verification was cancelled{#if security.request.cancellationCode} <span class="mono">({security.request.cancellationCode})</span>{/if}.</p><button class="btn" onclick={() => security.dismiss()}>Close</button>
+      <p>{#if security.request.cancellationCode}{#each t('Verification was cancelled ({code}).').split(/(\{code\})/) as part}{#if part === '{code}'}<span class="mono">{security.request.cancellationCode}</span>{:else}{part}{/if}{/each}{:else}{t('Verification was cancelled.')}{/if}</p><button class="btn" onclick={() => security.dismiss()}>{t('Close')}</button>
     {:else}
-      <p>Waiting for the other device. Open another client and accept the request.</p>
+      <p>{t('Waiting for the other device. Open another client and accept the request.')}</p>
     {/if}
   </Modal>
 {/if}

@@ -25,12 +25,12 @@
   let comment = $state('')
   const joined = $derived(chat.rooms.filter((r) => !r.isSpace && !r.invited).sort((a, b) => b.lastTs - a.lastTs))
   const targets = $derived(term.trim() ? joined.filter((r) => r.name.toLowerCase().includes(term.trim().toLowerCase())) : joined.slice(0, 5))
-  const say = (t: string) => ui.say(t)
+  const say = (s: string) => ui.say(s)
   async function share() {
     const to = joined.find((r) => r.id === chosen)
     if (!to) return
     err = ''
-    try { await chat.shareMessage(m.id, to.id, comment); dialog = null; say(`Message shared in ${to.name}`) } catch (e) { err = e instanceof Error ? e.message : 'That did not work' }
+    try { await chat.shareMessage(m.id, to.id, comment); dialog = null; say(t('Message shared in {name}', { name: to.name })) } catch (e) { err = e instanceof Error ? e.message : t('That did not work') }
   }
   const others = $derived(!m.mine && chat.mayRemoveOthers())
 
@@ -50,7 +50,7 @@
   }
   async function run(f: () => Promise<unknown>, ok: string) {
     err = ''
-    try { await f(); done = ok } catch (e) { err = e instanceof Error ? e.message : 'That did not work' }
+    try { await f(); done = ok } catch (e) { err = e instanceof Error ? e.message : t('That did not work') }
   }
   let copied = $state(false)
   /** Copy with the formatting: a pasted chat message, post or note keeps its quotes, code, lists and tables; a plain field gets the text. */
@@ -63,65 +63,65 @@
       } else await navigator.clipboard.writeText(plain)
       copied = true
     } catch { return }
-    say('Message copied')
+    say(t('Message copied'))
     setTimeout(() => { copied = false; open = false }, 800)
   }
-  const copySource = () => navigator.clipboard.writeText(source).then(() => (done = 'Copied'), () => (err = 'Could not copy'))
+  const copySource = () => navigator.clipboard.writeText(source).then(() => (done = t('Copied')), () => (err = t('Could not copy')))
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === 'Escape') { open = false; e.stopPropagation() } }} />
 
 <span class="mw">
-  <button class="icon-btn" bind:this={btn} onclick={toggle} aria-label="More actions" aria-haspopup="menu" aria-expanded={open}><Icon name="more" size={16} /></button>
+  <button class="icon-btn" bind:this={btn} onclick={toggle} aria-label={t('More actions')} aria-haspopup="menu" aria-expanded={open}><Icon name="more" size={16} /></button>
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="away" onclick={() => (open = false)}></div>
-    <div class="menu" class:up role="menu" aria-label="More actions for this message">
-      {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? 'Message copied' : t('Copy text')}</button>{/if}
-      <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />Share</button>
+    <div class="menu" class:up role="menu" aria-label={t('More actions for this message')}>
+      {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? t('Message copied') : t('Copy text')}</button>{/if}
+      <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />{t('Share')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: m.id, to: ui.exportImage?.to ?? null }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export from here')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: ui.exportImage?.from ?? null, to: m.id }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export up to here')}</button>
-      <button role="menuitem" onclick={() => show('source')}><Icon name="info" size={14} />View source</button>
-      {#if !m.mine}<button role="menuitem" onclick={() => show('report')}><Icon name="alert" size={14} />Report</button>{/if}
-      {#if others}<button role="menuitem" onclick={() => show('remove')}><Icon name="trash" size={14} />Remove for everyone</button>{/if}
+      <button role="menuitem" onclick={() => show('source')}><Icon name="info" size={14} />{t('View source')}</button>
+      {#if !m.mine}<button role="menuitem" onclick={() => show('report')}><Icon name="alert" size={14} />{t('Report')}</button>{/if}
+      {#if others}<button role="menuitem" onclick={() => show('remove')}><Icon name="trash" size={14} />{t('Remove for everyone')}</button>{/if}
     </div>
   {/if}
 </span>
 
 {#if dialog === 'share'}
-  <Modal title="Share to a conversation" onclose={() => (dialog = null)}>
-    <p class="quote"><b>{m.senderName}</b><br />{plainMentions(m.body, chat.nameOf).slice(0, 160) || 'Attachment'}</p>
-    <input class="field" type="search" placeholder="Search conversations" aria-label="Search conversations" bind:value={term} />
-    <div role="radiogroup" aria-label="Conversations"><ul class="pick">
+  <Modal title={t('Share to a conversation')} onclose={() => (dialog = null)}>
+    <p class="quote"><b>{m.senderName}</b><br />{plainMentions(m.body, chat.nameOf).slice(0, 160) || t('Attachment')}</p>
+    <input class="field" type="search" placeholder={t('Search conversations')} aria-label={t('Search conversations')} bind:value={term} />
+    <div role="radiogroup" aria-label={t('Conversations')}><ul class="pick">
       {#each targets as r (r.id)}
-        <li><label><Avatar name={r.name} size={26} round={r.isDM} src={r.avatar} /><span class="n">{r.name}<small>{r.isDM ? 'Private' : 'Group'}</small></span>
+        <li><label><Avatar name={r.name} size={26} round={r.isDM} src={r.avatar} /><span class="n">{r.name}<small>{r.isDM ? t('Private') : t('Group')}</small></span>
           <input type="radio" name="share-to" value={r.id} bind:group={chosen} /></label></li>
-      {:else}<li class="empty">No conversation matches</li>{/each}
+      {:else}<li class="empty">{t('No conversation matches')}</li>{/each}
     </ul></div>
-    <label class="lbl">Add a comment (optional)<textarea bind:value={comment} rows="3" maxlength="2000"></textarea></label>
+    <label class="lbl">{t('Add a comment (optional)')}<textarea bind:value={comment} rows="3" maxlength="2000"></textarea></label>
     {#if err}<p class="err" role="alert">{err}</p>{/if}
-    <div class="row"><button class="btn ghost" onclick={() => (dialog = null)}>Cancel</button><button class="btn" disabled={!chosen} onclick={share}>Share</button></div>
+    <div class="row"><button class="btn ghost" onclick={() => (dialog = null)}>{t('Cancel')}</button><button class="btn" disabled={!chosen} onclick={share}>{t('Share')}</button></div>
   </Modal>
 {:else if dialog === 'source'}
-  <Modal title="Message source" onclose={() => (dialog = null)}>
+  <Modal title={t('Message source')} onclose={() => (dialog = null)}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre class="src mono" tabindex="0" aria-label="Event JSON">{source}</pre>
-    <div class="row"><button class="btn" onclick={copySource}>Copy</button></div>
+    <pre class="src mono" tabindex="0" aria-label={t('Event JSON')}>{source}</pre>
+    <div class="row"><button class="btn" onclick={copySource}>{t('Copy')}</button></div>
     {#if err}<p class="err" role="alert">{err}</p>{:else if done}<p class="ok" role="status">{done}</p>{/if}
   </Modal>
 {:else if dialog === 'report' || dialog === 'remove'}
-  <Modal title={dialog === 'report' ? 'Report message' : 'Remove message'} onclose={() => (dialog = null)}>
-    <p class="quote">{m.senderName}: {m.body.slice(0, 160) || 'Attachment'}</p>
-    <p class="hint">{dialog === 'report' ? 'This goes to your homeserver administrators, not to the room. They cannot read it if the room is encrypted unless you tell them why.' : 'It disappears for everyone in the room.'}</p>
-    <label class="lbl">{dialog === 'report' ? 'What is wrong with it?' : 'Reason (optional)'}<textarea bind:value={reason} rows="3" maxlength="500"></textarea></label>
+  <Modal title={dialog === 'report' ? t('Report message') : t('Remove message')} onclose={() => (dialog = null)}>
+    <p class="quote">{m.senderName}: {m.body.slice(0, 160) || t('Attachment')}</p>
+    <p class="hint">{dialog === 'report' ? t('This goes to your homeserver administrators, not to the room. They cannot read it if the room is encrypted unless you tell them why.') : t('It disappears for everyone in the room.')}</p>
+    <label class="lbl">{dialog === 'report' ? t('What is wrong with it?') : t('Reason (optional)')}<textarea bind:value={reason} rows="3" maxlength="500"></textarea></label>
     {#if err}<p class="err" role="alert">{err}</p>{:else if done}<p class="ok" role="status">{done}</p>{/if}
     <div class="row">
       {#if dialog === 'report'}
-        <button class="btn danger" disabled={!reason.trim() || !!done} onclick={() => run(() => chat.reportEvent(m.id, reason), 'Reported')}>Send report</button>
+        <button class="btn danger" disabled={!reason.trim() || !!done} onclick={() => run(() => chat.reportEvent(m.id, reason), t('Reported'))}>{t('Send report')}</button>
       {:else}
-        <button class="btn danger" disabled={!!done} onclick={() => run(() => chat.removeMessage(m.id, reason), 'Removed')}>Remove</button>
+        <button class="btn danger" disabled={!!done} onclick={() => run(() => chat.removeMessage(m.id, reason), t('Removed'))}>{t('Remove')}</button>
       {/if}
-      <button class="btn ghost" onclick={() => (dialog = null)}>{done ? 'Close' : 'Cancel'}</button>
+      <button class="btn ghost" onclick={() => (dialog = null)}>{done ? t('Close') : t('Cancel')}</button>
     </div>
   </Modal>
 {/if}

@@ -50,13 +50,13 @@
   let upTimer: ReturnType<typeof setTimeout> | undefined
   async function chooseUp() {
     mode = 'up'; error = ''; signup = null
-    try { signup = await probeRegistration(options?.baseUrl ?? (await (await import('./discover')).discover(server))) } catch { signup = { closed: 'Could not reach that homeserver' } }
+    try { signup = await probeRegistration(options?.baseUrl ?? (await (await import('./discover')).discover(server))) } catch { signup = { closed: t('Could not reach that homeserver') } }
   }
   async function submitUp(e: Event) {
     e.preventDefault()
     if (!signup || 'closed' in signup) return
     error = ''
-    if (password !== again) { error = 'The passwords differ'; return }
+    if (password !== again) { error = t('The passwords differ'); return }
     busy = true
     try {
       const baseUrl = options?.baseUrl ?? (await (await import('./discover')).discover(server))
@@ -85,29 +85,29 @@
     <div class="brand"><img src="/icon-192.png" alt="" width="40" height="40" /><span>Tessera</span></div>
     {#if back}<button type="button" class="link goback" onclick={goBack}>← {t("Back to")} {back.name || back.userId}</button>{/if}
     <h1>{mode === 'in' ? t('Sign in') : t('Create an account')}</h1>
-    {#if ended}<p class="err" role="status">You were signed out: this session was ended from another device or by your server. Sign in again to carry on.</p>{/if}
+    {#if ended}<p class="err" role="status">{t('You were signed out: this session was ended from another device or by your server. Sign in again to carry on.')}</p>{/if}
     <p class="lede">{t("Use your Matrix account on any homeserver.")}</p>
     {#if options?.sso.length}
       <div class="sso">
-        {#each options.sso as p (p.id)}<button type="button" class="btn ghost" onclick={() => startSso(options!.baseUrl, p.id)}>Continue with {p.name}</button>{/each}
+        {#each options.sso as p (p.id)}<button type="button" class="btn ghost" onclick={() => startSso(options!.baseUrl, p.id)}>{t('Continue with {name}', { name: p.name })}</button>{/each}
       </div>
-      {#if options.password}<div class="or"><span>or use a password</span></div>{/if}
+      {#if options.password}<div class="or"><span>{t('or use a password')}</span></div>{/if}
     {/if}
     {#if mode === 'up'}
       <form onsubmit={submitUp}>
-        <label>Homeserver<input bind:value={server} oninput={() => { probe(); signup = null; clearTimeout(upTimer); upTimer = setTimeout(chooseUp, 600) }} placeholder="matrix.example.org" required /></label>
+        <label>{t('Homeserver')}<input bind:value={server} oninput={() => { probe(); signup = null; clearTimeout(upTimer); upTimer = setTimeout(chooseUp, 600) }} placeholder="matrix.example.org" required /></label>
         {#if signup && 'closed' in signup}<p class="err" role="alert">{signup.closed}</p>{/if}
-        {#if !signup}<p class="lede">Checking the homeserver…</p>{/if}
+        {#if !signup}<p class="lede">{t('Checking the homeserver…')}</p>{/if}
         {#if signup && 'plan' in signup}
-          <label>Username<input bind:value={user} autocomplete="username" required /></label>
-          <label>Password<input type="password" bind:value={password} autocomplete="new-password" minlength="8" required /></label>
-          <label>Repeat the password<input type="password" bind:value={again} autocomplete="new-password" required /></label>
-          {#if signup.plan.needsToken}<label>Registration token<input bind:value={token} autocomplete="off" required /></label>{/if}
+          <label>{t('Username')}<input bind:value={user} autocomplete="username" required /></label>
+          <label>{t('Password')}<input type="password" bind:value={password} autocomplete="new-password" minlength="8" required /></label>
+          <label>{t('Repeat the password')}<input type="password" bind:value={again} autocomplete="new-password" required /></label>
+          {#if signup.plan.needsToken}<label>{t('Registration token')}<input bind:value={token} autocomplete="off" required /></label>{/if}
           {#if error}<div class="err" role="alert">{error}</div>{/if}
-          <button class="btn" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+          <button class="btn" disabled={busy}>{busy ? t('Creating…') : t('Create account')}</button>
         {/if}
       </form>
-      <p class="switchmode">Already have one? <button type="button" class="link" onclick={() => { mode = 'in'; error = '' }}>Sign in</button></p>
+      <p class="switchmode">{t('Already have one?')} <button type="button" class="link" onclick={() => { mode = 'in'; error = '' }}>{t('Sign in')}</button></p>
     {:else if !options || options.password}
     <form onsubmit={submit}>
       <label>{t("Homeserver")}<input bind:value={server} oninput={probe} placeholder="matrix.example.org" required /></label>

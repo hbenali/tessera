@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat } from './matrix.svelte'
   import { render } from './markdown'
   import Avatar from './Avatar.svelte'
@@ -20,10 +21,10 @@
   const focus = (n: HTMLElement) => n.focus()
 </script>
 
-<aside aria-label="Thread">
+<aside aria-label={t("Thread")}>
   <header>
-    <div><h2>Thread</h2><span>{replies} {replies === 1 ? 'reply' : 'replies'}</span></div>
-    <button class="icon-btn" onclick={() => chat.closeThread()} aria-label="Close thread"><Icon name="x" /></button>
+    <div><h2>{t('Thread')}</h2><span>{replies === 1 ? t('{n} reply', { n: replies }) : t('{n} replies', { n: replies })}</span></div>
+    <button class="icon-btn" onclick={() => chat.closeThread()} aria-label={t("Close thread")}><Icon name="x" /></button>
   </header>
   <div class="list">
     {#each chat.threadMessages as m, i (m.id)}
@@ -34,12 +35,12 @@
           <div class="text" class:utd={m.undecryptable}>{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}</div>
         </div>
       </article>
-      {#if i === 0 && chat.threadMessages.length > 1}<div class="sep"><span>{replies} {replies === 1 ? 'reply' : 'replies'}</span></div>{/if}
+      {#if i === 0 && chat.threadMessages.length > 1}<div class="sep"><span>{replies === 1 ? t('{n} reply', { n: replies }) : t('{n} replies', { n: replies })}</span></div>{/if}
     {/each}
   </div>
   <footer>
-    <textarea use:focus rows="1" bind:value={text} onkeydown={keydown} placeholder="Reply in thread" aria-label="Reply in thread"></textarea>
-    <button class="send" onclick={submit} disabled={!text.trim()} aria-label="Send reply"><Icon name="send" size={16} /></button>
+    <textarea use:focus rows="1" bind:value={text} onkeydown={keydown} placeholder={t("Reply in thread")} aria-label={t("Reply in thread")}></textarea>
+    <button class="send" onclick={submit} disabled={!text.trim()} aria-label={t("Send reply")}><Icon name="send" size={16} /></button>
   </footer>
 </aside>
 

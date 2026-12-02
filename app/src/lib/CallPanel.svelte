@@ -4,6 +4,7 @@
   import { clock, phaseLabel } from './callstate'
   import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
+  import { t } from './i18n.svelte'
 
   const c = $derived(calls.active)
   const name = $derived(c ? (chat.nameOf(c.peer) ?? c.peer) : '')
@@ -13,7 +14,7 @@
 </script>
 
 {#if c}
-  <div class="call" role="dialog" aria-label="Call with {name}" class:ringing={c.phase === 'ringing'}>
+  <div class="call" role="dialog" aria-label={t('Call with {name}', { name })} class:ringing={c.phase === 'ringing'}>
     {#if c.video && calls.remote && c.phase === 'connected'}
       <!-- svelte-ignore a11y_media_has_caption -->
       <video class="remote" autoplay playsinline use:stream={calls.remote}></video>
@@ -29,13 +30,13 @@
       <div class="status" role="status" aria-live="polite"><b>{name}</b><span>{c.note || phaseLabel(c.phase, c.video, name)}{c.startedAt && c.phase === 'connected' ? ` · ${clock((now - c.startedAt) / 1000)}` : ''}</span></div>
       <div class="btns">
         {#if c.phase === 'ringing'}
-          <button class="btn ok" onclick={() => calls.answer(false)}><Icon name="phone" size={16} /> Answer</button>
-          {#if c.video}<button class="btn ok" onclick={() => calls.answer(true)}><Icon name="video" size={16} /> Answer with video</button>{/if}
-          <button class="btn danger" onclick={() => calls.hangup()}><Icon name="phoneOff" size={16} /> Decline</button>
+          <button class="btn ok" onclick={() => calls.answer(false)}><Icon name="phone" size={16} /> {t('Answer')}</button>
+          {#if c.video}<button class="btn ok" onclick={() => calls.answer(true)}><Icon name="video" size={16} /> {t('Answer with video')}</button>{/if}
+          <button class="btn danger" onclick={() => calls.hangup()}><Icon name="phoneOff" size={16} /> {t('Decline')}</button>
         {:else if c.phase !== 'ended'}
-          <button class="round" aria-pressed={c.micMuted} aria-label={c.micMuted ? 'Unmute microphone' : 'Mute microphone'} onclick={() => calls.toggleMic()}><Icon name={c.micMuted ? 'micOff' : 'mic'} size={18} /></button>
-          {#if c.video}<button class="round" aria-pressed={c.camOff} aria-label={c.camOff ? 'Turn camera on' : 'Turn camera off'} onclick={() => calls.toggleCamera()}><Icon name={c.camOff ? 'videoOff' : 'video'} size={18} /></button>{/if}
-          <button class="round hang" aria-label="Hang up" onclick={() => calls.hangup()}><Icon name="phoneOff" size={18} /></button>
+          <button class="round" aria-pressed={c.micMuted} aria-label={c.micMuted ? t('Unmute microphone') : t('Mute microphone')} onclick={() => calls.toggleMic()}><Icon name={c.micMuted ? 'micOff' : 'mic'} size={18} /></button>
+          {#if c.video}<button class="round" aria-pressed={c.camOff} aria-label={c.camOff ? t('Turn camera on') : t('Turn camera off')} onclick={() => calls.toggleCamera()}><Icon name={c.camOff ? 'videoOff' : 'video'} size={18} /></button>{/if}
+          <button class="round hang" aria-label={t('Hang up')} onclick={() => calls.hangup()}><Icon name="phoneOff" size={18} /></button>
         {/if}
       </div>
     </div>

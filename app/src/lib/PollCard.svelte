@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat } from './matrix.svelte'
   import type { Msg } from './matrix.svelte'
   import { toggleSelection } from './poll'
@@ -9,14 +10,14 @@
   async function pick(id: string) {
     if (p.tally.ended) return
     err = ''
-    try { await chat.votePoll(m.id, toggleSelection(p.tally.mine, id, p.start.maxSelections)) } catch (e) { err = e instanceof Error ? e.message : 'Could not vote' }
+    try { await chat.votePoll(m.id, toggleSelection(p.tally.mine, id, p.start.maxSelections)) } catch (e) { err = e instanceof Error ? e.message : t('Could not vote') }
   }
-  async function end() { err = ''; try { await chat.endPoll(m.id) } catch (e) { err = e instanceof Error ? e.message : 'Could not end the poll' } }
+  async function end() { err = ''; try { await chat.endPoll(m.id) } catch (e) { err = e instanceof Error ? e.message : t('Could not end the poll') } }
 </script>
 
-<div class="poll" role="group" aria-label="Poll: {p.start.question}">
+<div class="poll" role="group" aria-label={t("Poll: {question}", { question: p.start.question })}>
   <b class="q">{p.start.question}</b>
-  <small>{p.tally.ended ? 'Final results' : p.start.maxSelections > 1 ? `Choose up to ${p.start.maxSelections}` : 'Choose one'}{p.start.disclosed ? '' : p.tally.ended ? '' : ' · results show when it ends'}</small>
+  <small>{p.tally.ended ? t('Final results') : p.start.maxSelections > 1 ? t('Choose up to {n}', { n: p.start.maxSelections }) : t('Choose one')}{p.start.disclosed ? '' : p.tally.ended ? '' : ' · ' + t('results show when it ends')}</small>
   <ul>
     {#each p.start.answers as a (a.id)}
       {@const n = p.tally.counts[a.id] ?? 0}
@@ -31,7 +32,7 @@
       </li>
     {/each}
   </ul>
-  <small>{p.tally.visible ? `${p.tally.voters} ${p.tally.voters === 1 ? 'vote' : 'votes'}` : p.tally.mine.length ? 'You voted' : 'Not voted yet'}{#if p.creator && !p.tally.ended} · <button class="link" onclick={end}>End poll</button>{/if}</small>
+  <small>{p.tally.visible ? p.tally.voters === 1 ? t('{n} vote', { n: p.tally.voters }) : t('{n} votes', { n: p.tally.voters }) : p.tally.mine.length ? t('You voted') : t('Not voted yet')}{#if p.creator && !p.tally.ended} · <button class="link" onclick={end}>{t('End poll')}</button>{/if}</small>
   {#if err}<small class="err" role="alert">{err}</small>{/if}
 </div>
 

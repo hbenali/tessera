@@ -37,7 +37,7 @@
     thumb(m.imageMxc, 320, 'scale').then((u) => { if (live && !src) preview = u }, () => {})
     originalOf(m.imageMxc, m.imageFile).then(
       (b) => { if (!live) return; blob = b; made = URL.createObjectURL(b); src = made },
-      () => { if (live) error = 'This image could not be loaded.' },
+      () => { if (live) error = t('This image could not be loaded.') },
     )
     return () => { live = false; if (made) URL.revokeObjectURL(made) }
   })
@@ -141,15 +141,15 @@
 </script>
 
 {#if cur}
-  <div class="viewer" class:strip={images.length > 1} role="dialog" aria-modal="true" aria-label="Image viewer" tabindex="-1" bind:this={dialog} onkeydown={key}>
+  <div class="viewer" class:strip={images.length > 1} role="dialog" aria-modal="true" aria-label={t("Image viewer")} tabindex="-1" bind:this={dialog} onkeydown={key}>
     <header>
-      <div class="who"><b>{cur.senderName}</b><span>{when}{images.length > 1 ? ` · ${at + 1} of ${images.length}` : ''}</span></div>
+      <div class="who"><b>{cur.senderName}</b><span>{when}{images.length > 1 ? ' · ' + t('{n} of {total}', { n: at + 1, total: images.length }) : ''}</span></div>
       <div class="tools">
-        <button onclick={() => zoomTo(scale / 1.4)} disabled={scale <= MIN} aria-label="Zoom out" title="Zoom out (-)"><Icon name="zoomOut" size={18} /></button>
-        <button class="pct" onclick={() => zoomTo(1)} disabled={scale === 1} aria-label="Fit to window, now {Math.round(scale * 100)} percent" title="Fit to window (0)">{Math.round(scale * 100)}%</button>
-        <button onclick={() => zoomTo(scale * 1.4)} disabled={scale >= MAX} aria-label="Zoom in" title="Zoom in (+)"><Icon name="zoomIn" size={18} /></button>
-        <button onclick={download} disabled={!src} aria-label="Download image" title="Download"><Icon name="download" size={18} /></button>
-        <button class="close" onclick={close} aria-label="Close viewer" title="Close (Esc)"><Icon name="x" size={18} /></button>
+        <button onclick={() => zoomTo(scale / 1.4)} disabled={scale <= MIN} aria-label={t("Zoom out")} title={t("Zoom out (-)")}><Icon name="zoomOut" size={18} /></button>
+        <button class="pct" onclick={() => zoomTo(1)} disabled={scale === 1} aria-label={t("Fit to window, now {n} percent", { n: Math.round(scale * 100) })} title={t("Fit to window (0)")}>{Math.round(scale * 100)}%</button>
+        <button onclick={() => zoomTo(scale * 1.4)} disabled={scale >= MAX} aria-label={t("Zoom in")} title={t("Zoom in (+)")}><Icon name="zoomIn" size={18} /></button>
+        <button onclick={download} disabled={!src} aria-label={t("Download image")} title={t("Download")}><Icon name="download" size={18} /></button>
+        <button class="close" onclick={close} aria-label={t("Close viewer")} title={t("Close (Esc)")}><Icon name="x" size={18} /></button>
       </div>
     </header>
 
@@ -159,7 +159,7 @@
         <p class="err" role="alert">{error}</p>
       {:else if src || preview}
         <img src={src ?? preview} alt={cur.body} class:soft={!src} style="transform: translate({x}px, {y}px) scale({scale})" draggable="false" />
-        {#if !src}<span class="loading" role="status">Loading…</span>{/if}
+        {#if !src}<span class="loading" role="status">{t("Loading…")}</span>{/if}
       {/if}
     </div>
 
@@ -170,9 +170,9 @@
         {/each}
       </div>
     {/if}
-    {#if at > 0}<button class="nav prev" onclick={() => step(-1)} aria-label="Previous image"><Icon name="back" size={22} /></button>{/if}
-    {#if at < images.length - 1}<button class="nav next" onclick={() => step(1)} aria-label="Next image"><span class="flip"><Icon name="back" size={22} /></span></button>{/if}
-    <p class="sr" role="status">Zoom {Math.round(scale * 100)} percent</p>
+    {#if at > 0}<button class="nav prev" onclick={() => step(-1)} aria-label={t("Previous image")}><Icon name="back" size={22} /></button>{/if}
+    {#if at < images.length - 1}<button class="nav next" onclick={() => step(1)} aria-label={t("Next image")}><span class="flip"><Icon name="back" size={22} /></span></button>{/if}
+    <p class="sr" role="status">{t("Zoom {n} percent", { n: Math.round(scale * 100) })}</p>
   </div>
 {/if}
 

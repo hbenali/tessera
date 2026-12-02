@@ -2,6 +2,7 @@
   import { chat } from './matrix.svelte'
   import { deviceTitle, isStale, lastSeen, orderDevices, type Device } from './devices'
   import Icon from './Icon.svelte'
+  import { t } from './i18n.svelte'
 
   let list = $state<Device[]>([])
   let loading = $state(true)
@@ -16,13 +17,13 @@
   const stale = $derived(others.filter((d) => isStale(d)))
 
   async function load() {
-    try { list = orderDevices(await chat.loadDevices()); err = '' } catch (e) { err = e instanceof Error ? e.message : 'Could not load your sessions' }
+    try { list = orderDevices(await chat.loadDevices()); err = '' } catch (e) { err = e instanceof Error ? e.message : t('Could not load your sessions') }
     loading = false
   }
   $effect(() => { load() })
 
   async function rename(d: Device) {
-    try { await chat.renameDevice(d.id, draft); editing = null; await load() } catch (e) { err = e instanceof Error ? e.message : 'Could not rename' }
+    try { await chat.renameDevice(d.id, draft); editing = null; await load() } catch (e) { err = e instanceof Error ? e.message : t('Could not rename') }
   }
   // Signing out a session is hard to undo: the first press arms the button, the second one signs out.
   let armed = $state<string | null>(null)
@@ -35,54 +36,54 @@
     err = ''; note = ''
     try {
       await chat.signOutDevices(ids, password)
-      note = ids.length === 1 ? 'Signed out' : `Signed out ${ids.length} sessions`
+      note = ids.length === 1 ? t('Signed out') : t('Signed out {n} sessions', { n: ids.length })
       picked = []; asking = false; password = ''
       await load()
     } catch (e) {
-      err = e instanceof Error ? e.message : 'Could not sign out'
+      err = e instanceof Error ? e.message : t('Could not sign out')
       if (/password/i.test(err)) asking = true
     }
   }
   const toggle = (id: string) => (picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
 </script>
 
-<h3 class="label">Your sessions</h3>
-<p class="hint">Every browser or app signed in to your account. Sign out any you do not recognise, and verify the ones you do.</p>
-{#if loading}<p class="hint">Loading…</p>{/if}
+<h3 class="label">{t('Your sessions')}</h3>
+<p class="hint">{t('Every browser or app signed in to your account. Sign out any you do not recognise, and verify the ones you do.')}</p>
+{#if loading}<p class="hint">{t('Loading…')}</p>{/if}
 <ul class="devs">
   {#each list as d (d.id)}
     <li class:cur={d.current}>
-      {#if !d.current}<input type="checkbox" aria-label="Select {deviceTitle(d)}" checked={picked.includes(d.id)} onchange={() => toggle(d.id)} />{/if}
+      {#if !d.current}<input type="checkbox" aria-label={t('Select {name}', { name: deviceTitle(d) })} checked={picked.includes(d.id)} onchange={() => toggle(d.id)} />{/if}
       <div class="info">
         {#if editing === d.id}
-          <form onsubmit={(e) => { e.preventDefault(); rename(d) }}><input aria-label="Session name" bind:value={draft} maxlength="80" /><button class="btn sm">Save</button><button type="button" class="btn ghost sm" onclick={() => (editing = null)}>Cancel</button></form>
+          <form onsubmit={(e) => { e.preventDefault(); rename(d) }}><input aria-label={t('Session name')} bind:value={draft} maxlength="80" /><button class="btn sm">{t('Save')}</button><button type="button" class="btn ghost sm" onclick={() => (editing = null)}>{t('Cancel')}</button></form>
         {:else}
           <b>{deviceTitle(d)}</b>
           <span class="meta">{lastSeen(d)}<span class="mono"> · {d.id}</span></span>
           <span class="tags">
-            {#if d.verified}<span class="tag ok"><Icon name="shield" size={12} /> Verified</span>{:else if d.verified === false}<span class="tag">Not verified</span>{/if}
-            {#if isStale(d)}<span class="tag warn">Inactive</span>{/if}
+            {#if d.verified}<span class="tag ok"><Icon name="shield" size={12} /> {t('Verified')}</span>{:else if d.verified === false}<span class="tag">{t('Not verified')}</span>{/if}
+            {#if isStale(d)}<span class="tag warn">{t('Inactive')}</span>{/if}
           </span>
         {/if}
       </div>
       {#if editing !== d.id}
-        <button class="icon-btn" aria-label="Rename {deviceTitle(d)}" onclick={() => { editing = d.id; draft = d.name }}><Icon name="edit" size={15} /></button>
-        {#if !d.current}<button class="btn ghost sm" onclick={() => confirmOut(d.id, [d.id])} onblur={() => { if (armed === d.id) armed = null }}>{armed === d.id ? 'Confirm sign out' : 'Sign out'}</button>{/if}
+        <button class="icon-btn" aria-label={t('Rename {name}', { name: deviceTitle(d) })} onclick={() => { editing = d.id; draft = d.name }}><Icon name="edit" size={15} /></button>
+        {#if !d.current}<button class="btn ghost sm" onclick={() => confirmOut(d.id, [d.id])} onblur={() => { if (armed === d.id) armed = null }}>{armed === d.id ? t('Confirm sign out') : t('Sign out')}</button>{/if}
       {/if}
     </li>
   {/each}
 </ul>
 {#if others.length}
   <div class="row">
-    <button class="btn ghost" disabled={!picked.length} onclick={() => confirmOut('picked', picked)} onblur={() => { if (armed === 'picked') armed = null }}>{armed === 'picked' ? `Confirm: sign out ${picked.length}` : `Sign out selected (${picked.length})`}</button>
-    {#if stale.length}<button class="btn ghost" onclick={() => confirmOut('stale', stale.map((d) => d.id))} onblur={() => { if (armed === 'stale') armed = null }}>{armed === 'stale' ? `Confirm: sign out ${stale.length}` : `Sign out ${stale.length} inactive`}</button>{/if}
+    <button class="btn ghost" disabled={!picked.length} onclick={() => confirmOut('picked', picked)} onblur={() => { if (armed === 'picked') armed = null }}>{armed === 'picked' ? t('Confirm: sign out {n}', { n: picked.length }) : t('Sign out selected ({n})', { n: picked.length })}</button>
+    {#if stale.length}<button class="btn ghost" onclick={() => confirmOut('stale', stale.map((d) => d.id))} onblur={() => { if (armed === 'stale') armed = null }}>{armed === 'stale' ? t('Confirm: sign out {n}', { n: stale.length }) : t('Sign out {n} inactive', { n: stale.length })}</button>{/if}
   </div>
 {/if}
 {#if asking}
-  <label class="pw">Your homeserver asks for your password to confirm
+  <label class="pw">{t('Your homeserver asks for your password to confirm')}
     <input type="password" bind:value={password} autocomplete="current-password" />
   </label>
-  <p class="hint">Enter it, then press the sign-out button again.</p>
+  <p class="hint">{t('Enter it, then press the sign-out button again.')}</p>
 {/if}
 {#if err}<p class="err" role="alert">{err}</p>{:else if note}<p class="okmsg" role="status">{note}</p>{/if}
 

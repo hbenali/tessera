@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chat } from './matrix.svelte'
   import { ui } from './ui.svelte'
+  import { t } from './i18n.svelte'
   import Sidebar from './Sidebar.svelte'
   import Timeline from './Timeline.svelte'
   import Details from './Details.svelte'
@@ -69,8 +70,8 @@
 
 <svelte:window onkeydown={key} />
 
-{#if chat.offline}<div class="offline" role="status">You are offline. Messages you write wait here and are sent when you are back online.</div>{/if}
-{#if !chat.ready}<div class="syncbar" role="status" aria-label="Syncing"></div>{/if}
+{#if chat.offline}<div class="offline" role="status">{t('You are offline. Messages you write wait here and are sent when you are back online.')}</div>{/if}
+{#if !chat.ready}<div class="syncbar" role="status" aria-label={t('Syncing')}></div>{/if}
 <div class="shell" style:--list-w="{ui.list.rail ? RAIL_WIDTH : ui.list.width}px" class:has-room={!!chat.activeRoom} class:nolist={ui.listHidden && !!chat.activeRoom} class:with-details={(ui.details || ui.roomSearch || ui.media || !!chat.threadRoot) && !!chat.activeRoom}>
   <Sidebar onsearch={() => (palette = true)} />
   <Timeline />

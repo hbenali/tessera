@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { untrack } from 'svelte'
   import Modal from './Modal.svelte'
   import Avatar from './Avatar.svelte'
@@ -73,31 +74,31 @@
   }
 </script>
 
-<Modal title="Start something" onclose={() => (ui.modal = null)}>
+<Modal title={t('Start something')} onclose={() => (ui.modal = null)}>
   <div class="tabs" role="tablist">
-    {#each tabs as [k, label] (k)}<button role="tab" aria-selected={ui.newTab === k} class:on={ui.newTab === k} onclick={() => (ui.newTab = k)}>{label}</button>{/each}
+    {#each tabs as [k, label] (k)}<button role="tab" aria-selected={ui.newTab === k} class:on={ui.newTab === k} onclick={() => (ui.newTab = k)}>{t(label)}</button>{/each}
   </div>
   <form onsubmit={submit}>
-    <input use:focus bind:value oninput={search} aria-label={ui.newTab === 'dm' ? 'Find a person' : ui.newTab === 'join' ? 'Room address' : ui.newTab === 'explore' ? 'Search public rooms' : ui.newTab === 'space' ? 'Space name' : 'Room name'}
-      placeholder={ui.newTab === 'join' ? '#room:server or room ID' : ui.newTab === 'dm' ? 'Search people or enter @user:server' : ui.newTab === 'explore' ? 'Search public rooms, or "rust @ matrix.org"' : ui.newTab === 'space' ? 'Space name' : 'Room name'} required={ui.newTab !== 'explore'} />
+    <input use:focus bind:value oninput={search} aria-label={ui.newTab === 'dm' ? t('Find a person') : ui.newTab === 'join' ? t('Room address') : ui.newTab === 'explore' ? t('Search public rooms') : ui.newTab === 'space' ? t('Space name') : t('Room name')}
+      placeholder={ui.newTab === 'join' ? t('#room:server or room ID') : ui.newTab === 'dm' ? t('Search people or enter @user:server') : ui.newTab === 'explore' ? t('Search public rooms, or "rust @ matrix.org"') : ui.newTab === 'space' ? t('Space name') : t('Room name')} required={ui.newTab !== 'explore'} />
     {#if ui.newTab === 'explore'}
-      {#if searching}<p class="hint">Searching…</p>{/if}
+      {#if searching}<p class="hint">{t('Searching…')}</p>{/if}
       <ul class="dir">{#each found as r (r.id)}
         <li class="room"><Avatar name={r.name} size={34} src={r.avatar} />
-          <span class="info"><b>{r.name}</b><small>{r.members} {r.members === 1 ? 'member' : 'members'}{r.alias && r.alias !== r.name ? ` · ${r.alias}` : ''}</small>{#if r.topic}<small class="topic">{r.topic}</small>{/if}</span>
-          {#if r.join === 'public'}<button type="button" class="btn sm" onclick={() => enter(r)}>Join</button>
-          {:else if asked.includes(r.id)}<span class="hint">Asked</span>
-          {:else}<button type="button" class="btn ghost sm" onclick={() => (knocking = knocking === r.id ? null : r.id)}>Ask to join</button>{/if}
+          <span class="info"><b>{r.name}</b><small>{r.members === 1 ? t('{n} member', { n: 1 }) : t('{n} members', { n: r.members })}{r.alias && r.alias !== r.name ? ` · ${r.alias}` : ''}</small>{#if r.topic}<small class="topic">{r.topic}</small>{/if}</span>
+          {#if r.join === 'public'}<button type="button" class="btn sm" onclick={() => enter(r)}>{t('Join')}</button>
+          {:else if asked.includes(r.id)}<span class="hint">{t('Asked')}</span>
+          {:else}<button type="button" class="btn ghost sm" onclick={() => (knocking = knocking === r.id ? null : r.id)}>{t('Ask to join')}</button>{/if}
         </li>
-        {#if knocking === r.id}<li class="why"><input aria-label="Why do you want to join?" placeholder="Why do you want to join? (optional)" bind:value={reason} maxlength="200" /><button type="button" class="btn sm" onclick={() => ask(r)}>Send request</button></li>{/if}
-      {:else}{#if !searching}<li class="hint">No public rooms found</li>{/if}{/each}</ul>
+        {#if knocking === r.id}<li class="why"><input aria-label={t('Why do you want to join?')} placeholder={t('Why do you want to join? (optional)')} bind:value={reason} maxlength="200" /><button type="button" class="btn sm" onclick={() => ask(r)}>{t('Send request')}</button></li>{/if}
+      {:else}{#if !searching}<li class="hint">{t('No public rooms found')}</li>{/if}{/each}</ul>
     {/if}
-    {#if ui.newTab === 'room'}<label class="check"><input type="checkbox" bind:checked={encrypted} /> End-to-end encrypted</label>{/if}
+    {#if ui.newTab === 'room'}<label class="check"><input type="checkbox" bind:checked={encrypted} /> {t('End-to-end encrypted')}</label>{/if}
     {#if ui.newTab === 'dm' && results.length}
       <ul>{#each results as u (u.id)}<li><button type="button" onclick={() => pickUser(u.id)}><Avatar name={u.name} size={30} round /><span><b>{u.name}</b><small>{u.id}</small></span></button></li>{/each}</ul>
     {/if}
     {#if error}<div class="err" role="alert">{error}</div>{/if}
-    {#if ui.newTab !== 'explore' && (ui.newTab !== 'dm' || value.startsWith('@'))}<button class="btn">{ui.newTab === 'join' ? 'Join' : ui.newTab === 'dm' ? 'Start chat' : ui.newTab === 'space' ? 'Create space' : 'Create room'}</button>{/if}
+    {#if ui.newTab !== 'explore' && (ui.newTab !== 'dm' || value.startsWith('@'))}<button class="btn">{ui.newTab === 'join' ? t('Join') : ui.newTab === 'dm' ? t('Start chat') : ui.newTab === 'space' ? t('Create space') : t('Create room')}</button>{/if}
   </form>
 </Modal>
 

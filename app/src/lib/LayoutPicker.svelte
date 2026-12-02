@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { LAYOUTS, type Layout } from './layout'
-  let { value, onpick, label = 'Message layout' }: { value: Layout | undefined; onpick: (l: Layout) => void; label?: string } = $props()
+  let { value, onpick, label }: { value: Layout | undefined; onpick: (l: Layout) => void; label?: string } = $props()
 </script>
 
-<div class="lp" role="radiogroup" aria-label={label}>
+<div class="lp" role="radiogroup" aria-label={label ?? t('Message layout')}>
   {#each LAYOUTS as l (l.id)}
-    <button type="button" role="radio" aria-checked={value === l.id} class:on={value === l.id} onclick={() => onpick(l.id)} title={l.hint}>
+    <button type="button" role="radio" aria-checked={value === l.id} class:on={value === l.id} onclick={() => onpick(l.id)} title={t(l.hint)}>
       <span class="mini {l.id}" aria-hidden="true">
         <i class="a"><b></b><s></s></i>
         <i class="b"><b></b><s></s></i>
         <i class="c"><b></b><s></s></i>
       </span>
-      <span class="n">{l.label}</span>
+      <span class="n">{t(l.label)}</span>
     </button>
   {/each}
 </div>

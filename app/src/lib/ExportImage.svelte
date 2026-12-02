@@ -76,7 +76,7 @@
         return
       }
       for (let i = 0; i < pages.length; i++) await download(pages[i], fileName(room?.name ?? 'chat', now, i + 1, pages.length))
-      status = pages.length > 1 ? `${pages.length} ${t('images saved')}` : t('Image saved')
+      status = pages.length > 1 ? t('{n} images saved', { n: pages.length }) : t('Image saved')
     } catch (e) {
       err = e instanceof Error ? e.message : t('That did not work')
     } finally {

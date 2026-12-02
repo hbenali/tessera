@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { emojiCode } from './emojiNames'
   let { onpick, onclose }: { onpick: (e: string) => void; onclose: () => void } = $props()
   // Open upward unless the anchor is too close to the top of the window.
@@ -15,9 +16,9 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose}></div>
-<div class="picker" class:down use:place role="dialog" aria-label="Emoji picker">
+<div class="picker" class:down use:place role="dialog" aria-label={t("Emoji picker")}>
   {#each SETS as [title, list] (title)}
-    <div class="label">{title}</div>
+    <div class="label">{t(title)}</div>
     <div class="grid">{#each list as e (e)}<button onclick={() => { onpick(e); onclose() }} aria-label={emojiCode(e) || e} title={emojiCode(e) || undefined}>{e}</button>{/each}</div>
   {/each}
 </div>

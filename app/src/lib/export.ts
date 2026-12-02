@@ -2,6 +2,7 @@
 // no read receipt, no notification and no typing signal. The layout helpers are pure so they can be tested; `renderPages`
 // draws on a canvas, with no library.
 import { flowRuns, htmlRuns, runsText, QUOTE_INDENT, PRE_PAD, type RLine, type Run } from './richtext'
+import { t } from './i18n.svelte'
 
 export interface ExportMsg {
   /** The message as the timeline shows it (markdown.ts output); without it, or with `source`, the raw text is used. */
@@ -205,4 +206,4 @@ export function saveBlob(blob: Blob, name: string) {
 }
 
 export const canvasBlob = (c: HTMLCanvasElement, type: string, q?: number) =>
-  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the image'))), type, q))
+  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error(t('Could not make the image')))), type, q))

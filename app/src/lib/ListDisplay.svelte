@@ -23,7 +23,7 @@
 
 <div class="display" class:rail role="dialog" aria-label={t('List display')} bind:this={box}>
   <label class="row"><span>{t('Width')}</span><output>{L.width}px</output>
-    <input type="range" min={WIDTH.min} max={WIDTH.max} step={WIDTH.step} value={L.width} oninput={(e) => ui.setList({ width: +e.currentTarget.value })} disabled={L.rail} aria-valuetext="{L.width} pixels" /></label>
+    <input type="range" min={WIDTH.min} max={WIDTH.max} step={WIDTH.step} value={L.width} oninput={(e) => ui.setList({ width: +e.currentTarget.value })} disabled={L.rail} aria-valuetext={t('{n} pixels', { n: L.width })} /></label>
 
   <div class="row" role="radiogroup" aria-label={t('Rows')}><span>{t('Rows')}</span>
     <div class="seg">{#each ROWS as [v, label] (v)}<button role="radio" aria-checked={L.rows === v} class:on={L.rows === v} onclick={() => ui.setList({ rows: v })}>{t(label)}</button>{/each}</div></div>

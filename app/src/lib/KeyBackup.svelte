@@ -1,5 +1,6 @@
 <script lang="ts">
   import { chat } from './matrix.svelte'
+  import { t } from './i18n.svelte'
   let pass = $state('')
   let again = $state('')
   let err = $state('')
@@ -18,32 +19,32 @@
       a.download = 'tessera-room-keys.txt'
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-      msg = 'Keys saved to a file. Keep it and its passphrase safe: together they can read your encrypted messages.'
+      msg = t('Keys saved to a file. Keep it and its passphrase safe: together they can read your encrypted messages.')
       pass = again = ''
-    } catch (x) { err = x instanceof Error ? x.message : 'Could not export' }
+    } catch (x) { err = x instanceof Error ? x.message : t('Could not export') }
     busy = false
   }
   async function importIt(e: Event) {
     e.preventDefault(); err = ''; msg = ''
     if (!chosen) return
     busy = true
-    try { await chat.importKeys(await chosen.text(), ipass); msg = 'Keys imported. Older encrypted messages can now be read.'; ipass = ''; chosen = null; if (file) file.value = '' } catch (x) { err = x instanceof Error ? x.message : 'Could not import' }
+    try { await chat.importKeys(await chosen.text(), ipass); msg = t('Keys imported. Older encrypted messages can now be read.'); ipass = ''; chosen = null; if (file) file.value = '' } catch (x) { err = x instanceof Error ? x.message : t('Could not import') }
     busy = false
   }
 </script>
 
-<h3 class="label">Export room keys</h3>
-<p class="hint">Saves the keys of your encrypted rooms to a file, locked with a passphrase, so you can read them in another client (Element uses the same format).</p>
+<h3 class="label">{t('Export room keys')}</h3>
+<p class="hint">{t('Saves the keys of your encrypted rooms to a file, locked with a passphrase, so you can read them in another client (Element uses the same format).')}</p>
 <form onsubmit={exportIt}>
-  <input type="password" aria-label="Passphrase" placeholder="Passphrase" bind:value={pass} autocomplete="new-password" minlength="8" />
-  <input type="password" aria-label="Repeat the passphrase" placeholder="Repeat the passphrase" bind:value={again} autocomplete="new-password" />
-  <button class="btn" disabled={busy || pass.length < 8 || pass !== again}>Export</button>
+  <input type="password" aria-label={t('Passphrase')} placeholder={t('Passphrase')} bind:value={pass} autocomplete="new-password" minlength="8" />
+  <input type="password" aria-label={t('Repeat the passphrase')} placeholder={t('Repeat the passphrase')} bind:value={again} autocomplete="new-password" />
+  <button class="btn" disabled={busy || pass.length < 8 || pass !== again}>{t('Export')}</button>
 </form>
-<h3 class="label">Import room keys</h3>
+<h3 class="label">{t('Import room keys')}</h3>
 <form onsubmit={importIt}>
-  <input type="file" aria-label="Key file" accept=".txt,text/plain" bind:this={file} onchange={() => (chosen = file?.files?.[0] ?? null)} />
-  <input type="password" aria-label="File passphrase" placeholder="The file's passphrase" bind:value={ipass} autocomplete="off" />
-  <button class="btn" disabled={busy || !chosen || !ipass}>Import</button>
+  <input type="file" aria-label={t('Key file')} accept=".txt,text/plain" bind:this={file} onchange={() => (chosen = file?.files?.[0] ?? null)} />
+  <input type="password" aria-label={t('File passphrase')} placeholder={t("The file's passphrase")} bind:value={ipass} autocomplete="off" />
+  <button class="btn" disabled={busy || !chosen || !ipass}>{t('Import')}</button>
 </form>
 {#if err}<p class="e" role="alert">{err}</p>{:else if msg}<p class="o" role="status">{msg}</p>{/if}
 

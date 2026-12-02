@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { MAX_MS, startRecording, type Recorded, type Recording } from './recorder'
   import Icon from './Icon.svelte'
 
@@ -22,9 +23,9 @@
         if (!live) return
         const name = (e as DOMException).name
         onerror(
-          name === 'NotAllowedError' || name === 'SecurityError' ? 'Microphone access is blocked. Allow it for this site in your browser settings.'
-          : name === 'NotFoundError' ? 'No microphone was found.'
-          : e instanceof Error ? e.message : 'The microphone could not be started.',
+          name === 'NotAllowedError' || name === 'SecurityError' ? t('Microphone access is blocked. Allow it for this site in your browser settings.')
+          : name === 'NotFoundError' ? t('No microphone was found.')
+          : e instanceof Error ? e.message : t('The microphone could not be started.'),
         )
       },
     )
@@ -47,7 +48,7 @@
       if (out.duration < 600) return oncancel() // a tap, not a message
       onsend(out)
     } catch (e) {
-      onerror(e instanceof Error ? e.message : 'Recording failed')
+      onerror(e instanceof Error ? e.message : t('Recording failed'))
     }
   }
   function cancel() { rec?.cancel(); rec = undefined; oncancel() }
@@ -59,13 +60,13 @@
 </script>
 
 <svelte:window onkeydown={key} />
-<div class="rec" role="group" aria-label="Voice message">
-  <button class="icon-btn cancel" onclick={cancel} aria-label="Cancel recording" title="Cancel (Esc)"><Icon name="trash" /></button>
+<div class="rec" role="group" aria-label={t("Voice message")}>
+  <button class="icon-btn cancel" onclick={cancel} aria-label={t("Cancel recording")} title={t("Cancel (Esc)")}><Icon name="trash" /></button>
   <span class="dot" aria-hidden="true"></span>
-  <span class="t mono" role="timer" aria-label="Recording time">{ready ? fmt(ms) : '…'}</span>
+  <span class="t mono" role="timer" aria-label={t("Recording time")}>{ready ? fmt(ms) : '…'}</span>
   <div class="meter" aria-hidden="true">{#each levels as v, i (i)}<i style="height:{Math.round(12 + v * 88)}%"></i>{/each}</div>
-  <button class="send" onclick={send} disabled={!ready} aria-label="Send voice message" title="Send (Enter)"><Icon name="send" /></button>
-  <span class="sr" role="status">{ready ? 'Recording' : 'Starting the microphone'}</span>
+  <button class="send" onclick={send} disabled={!ready} aria-label={t("Send voice message")} title={t("Send (Enter)")}><Icon name="send" /></button>
+  <span class="sr" role="status">{ready ? t('Recording') : t('Starting the microphone')}</span>
 </div>
 
 <style>

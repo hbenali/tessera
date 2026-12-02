@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat } from './matrix.svelte'
   import { startOfDay } from './jump'
   import Icon from './Icon.svelte'
@@ -8,27 +9,27 @@
   const today = new Date().toISOString().slice(0, 10)
   async function unread() {
     msg = ''
-    try { if ((await chat.jumpToFirstUnread()) === 'none') msg = 'You have read everything here'; else open = false } catch (e) { msg = e instanceof Error ? e.message : 'Could not jump' }
+    try { if ((await chat.jumpToFirstUnread()) === 'none') msg = t('You have read everything here'); else open = false } catch (e) { msg = e instanceof Error ? e.message : t('Could not jump') }
   }
   async function date(e: Event) {
     e.preventDefault(); msg = ''
-    const t = startOfDay(day)
-    if (t === undefined) { msg = 'Choose a date'; return }
-    try { await chat.jumpToDate(t); open = false } catch (x) { msg = /M_NOT_FOUND|not found/i.test(String(x)) ? 'No messages on or after that date' : x instanceof Error ? x.message : 'Could not jump' }
+    const ts = startOfDay(day)
+    if (ts === undefined) { msg = t('Choose a date'); return }
+    try { await chat.jumpToDate(ts); open = false } catch (x) { msg = /M_NOT_FOUND|not found/i.test(String(x)) ? t('No messages on or after that date') : x instanceof Error ? x.message : t('Could not jump') }
   }
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === 'Escape') open = false }} />
 <span class="jw">
-  <button class="icon-btn" onclick={() => { open = !open; msg = '' }} aria-label="Jump to…" aria-haspopup="dialog" aria-expanded={open} title="Jump to the first unread message or a date"><Icon name="clock" /></button>
+  <button class="icon-btn" onclick={() => { open = !open; msg = '' }} aria-label={t('Jump to…')} aria-haspopup="dialog" aria-expanded={open} title={t('Jump to the first unread message or a date')}><Icon name="clock" /></button>
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="away" onclick={() => (open = false)}></div>
-    <div class="pop" role="dialog" aria-label="Jump to">
-      <button class="btn ghost" onclick={unread}><Icon name="bell" size={14} /> First unread message</button>
+    <div class="pop" role="dialog" aria-label={t('Jump to')}>
+      <button class="btn ghost" onclick={unread}><Icon name="bell" size={14} /> {t('First unread message')}</button>
       <form onsubmit={date}>
-        <label>Jump to a date<input type="date" bind:value={day} max={today} /></label>
-        <button class="btn" disabled={!day}>Go</button>
+        <label>{t('Jump to a date')}<input type="date" bind:value={day} max={today} /></label>
+        <button class="btn" disabled={!day}>{t('Go')}</button>
       </form>
       {#if msg}<p role="status">{msg}</p>{/if}
     </div>

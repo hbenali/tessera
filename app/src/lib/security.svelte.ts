@@ -8,6 +8,7 @@ import {
   type VerificationRequest,
 } from 'matrix-js-sdk/lib/crypto-api/verification'
 import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key'
+import { t } from './i18n.svelte'
 
 export type SasState = {
   emoji: [string, string][]
@@ -72,7 +73,7 @@ class Security {
       await fn()
       await this.refresh()
     } catch (e) {
-      this.message = `${label}: ${e instanceof Error ? e.message : String(e)}`
+      this.message = t('{label}: {error}', { label, error: e instanceof Error ? e.message : String(e) })
     } finally {
       this.busy = false
     }
@@ -80,7 +81,7 @@ class Security {
 
   /** Create cross-signing keys, secret storage and a key backup. Shows the recovery key once. */
   setup(password: string) {
-    return this.run('Setup failed', async () => {
+    return this.run(t('Setup failed'), async () => {
       const crypto = this.client.getCrypto()!
       this.password = password
       const key = await crypto.createRecoveryKeyFromPassphrase()
@@ -105,7 +106,7 @@ class Security {
 
   /** Unlock existing secret storage with a recovery key; trusts this session and restores room keys. */
   restore(recoveryKey: string) {
-    return this.run('Restore failed', async () => {
+    return this.run(t('Restore failed'), async () => {
       const crypto = this.client.getCrypto()!
       this.keyBytes = decodeRecoveryKey(recoveryKey.replace(/\s+/g, ''))
       await crypto.bootstrapCrossSigning({})
@@ -117,7 +118,7 @@ class Security {
 
   /** Ask another signed-in session to verify this one with emojis. */
   async requestVerification() {
-    await this.run('Verification request failed', async () => {
+    await this.run(t('Verification request failed'), async () => {
       this.track(await this.client.getCrypto()!.requestOwnUserVerification())
     })
   }

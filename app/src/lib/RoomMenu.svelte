@@ -45,7 +45,7 @@
       await fn()
       if (!keepOpen) ui.roomMenu = null
     } catch (e) {
-      note = e instanceof Error ? e.message : 'That did not work'
+      note = e instanceof Error ? e.message : t('That did not work')
     }
   }
   async function copy() {
@@ -64,15 +64,15 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={close} oncontextmenu={(e) => { e.preventDefault(); close() }}></div>
 {#if room}
-  <div class="menu" role="menu" aria-label="Options for {room.name}" tabindex="-1" bind:this={menu} style="left:{left}px;top:{top}px" onkeydown={key}>
+  <div class="menu" role="menu" aria-label={t('Options for {name}', { name: room.name })} tabindex="-1" bind:this={menu} style="left:{left}px;top:{top}px" onkeydown={key}>
     {#if leaving}
-      <p class="ask">Leave {room.name}?</p>
+      <p class="ask">{t('Leave {name}?', { name: room.name })}</p>
       <button role="menuitem" class="danger" onclick={() => run(() => chat.leaveRoom(room.id))}><Icon name="logout" size={15} />{t("Leave room")}</button>
-      <button role="menuitem" onclick={close}><Icon name="x" size={15} />Cancel</button>
+      <button role="menuitem" onclick={close}><Icon name="x" size={15} />{t('Cancel')}</button>
     {:else}
       {#if room.isDM && calls.supported && !calls.active}
-        <button role="menuitem" class="phoneonly" onclick={() => { close(); calls.place(room.id, false).catch(() => {}) }}><Icon name="phone" size={15} />Voice call</button>
-        <button role="menuitem" class="phoneonly" onclick={() => { close(); calls.place(room.id, true).catch(() => {}) }}><Icon name="video" size={15} />Video call</button>
+        <button role="menuitem" class="phoneonly" onclick={() => { close(); calls.place(room.id, false).catch(() => {}) }}><Icon name="phone" size={15} />{t('Voice call')}</button>
+        <button role="menuitem" class="phoneonly" onclick={() => { close(); calls.place(room.id, true).catch(() => {}) }}><Icon name="video" size={15} />{t('Video call')}</button>
       {/if}
       {#if room.unread > 0 || room.markedUnread}<button role="menuitem" onclick={() => run(() => chat.markRead(room.id))}><Icon name="checks" size={15} />{t("Mark as read")}</button>
       {:else}<button role="menuitem" onclick={() => run(() => chat.setMarkedUnread(room.id, true))}><Icon name="bell" size={15} />{t("Mark as unread")}</button>{/if}
@@ -86,7 +86,7 @@
       {:else}
         <button role="menuitem" onclick={() => run(() => chat.setRoomNotifs(room.id, 'mentions'))}><Icon name="at" size={15} />{t("Mentions only")}</button>
       {/if}
-      <button role="menuitem" onclick={() => run(() => chat.setQuiet(room.id, !chat.isQuiet(room.id)))}><Icon name="eyeOff" size={15} />{chat.isQuiet(room.id) ? 'Stop quiet reading' : 'Read quietly'}</button>
+      <button role="menuitem" onclick={() => run(() => chat.setQuiet(room.id, !chat.isQuiet(room.id)))}><Icon name="eyeOff" size={15} />{chat.isQuiet(room.id) ? t('Stop quiet reading') : t('Read quietly')}</button>
       <button role="menuitem" onclick={() => run(() => chat.setLowPriority(room.id, !room.lowPriority))}><Icon name="bellOff" size={15} />{room.lowPriority ? t('Remove from low priority') : t('Low priority')}</button>
       <button role="menuitem" onclick={() => run(() => chat.setFavourite(room.id, !room.favourite))}><Icon name="star" size={15} />{room.favourite ? t('Remove from favourites') : t('Add to favourites')}</button>
       <hr />

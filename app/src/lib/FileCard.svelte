@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { originalOf } from './media'
   import type { EncryptedFile } from './attachments'
   import { exactSize, extensionOf, formatSize, kindOf, typeLabel } from './files'
@@ -40,23 +41,23 @@
 
 <div class="file">
   <span class="tile" style="background:var(--t{tone})" aria-hidden="true">{#if ext}{ext.slice(0, 4)}{:else}<Icon name="file" size={20} />{/if}</span>
-  <span class="info"><b title={name}>{name}</b><small>{#if file}<span class="lock" title="End-to-end encrypted"><Icon name="lock" size={11} /><span class="sr">Encrypted. </span></span>{/if}{detail}</small></span>
-  <button class="more" onclick={() => (details = !details)} aria-expanded={details} aria-label="Details of {name}" title="Details"><Icon name="info" size={16} /></button>
-  <button class="dl" onclick={download} disabled={phase === 'busy'} aria-label={phase === 'error' ? `Retry downloading ${name}` : `Download ${name}`}>
+  <span class="info"><b title={name}>{name}</b><small>{#if file}<span class="lock" title={t("End-to-end encrypted")}><Icon name="lock" size={11} /><span class="sr">{t("Encrypted.")} </span></span>{/if}{detail}</small></span>
+  <button class="more" onclick={() => (details = !details)} aria-expanded={details} aria-label={t("Details of {name}", { name })} title={t("Details")}><Icon name="info" size={16} /></button>
+  <button class="dl" onclick={download} disabled={phase === 'busy'} aria-label={phase === 'error' ? t('Retry downloading {name}', { name }) : t('Download {name}', { name })}>
     {#if phase === 'busy'}<span class="spin" aria-hidden="true"></span>{:else if phase === 'done'}<Icon name="check" size={16} />{:else}<Icon name="download" size={16} />{/if}
-    <span>{phase === 'busy' ? 'Downloading' : phase === 'done' ? 'Saved' : phase === 'error' ? 'Retry' : 'Download'}</span>
+    <span>{phase === 'busy' ? t('Downloading') : phase === 'done' ? t('Saved') : phase === 'error' ? t('Retry') : t('Download')}</span>
   </button>
 </div>
 {#if details}
-  <dl class="meta" aria-label="Details of {name}">
-    <dt>Name</dt><dd>{name}</dd>
-    {#if label}<dt>Type</dt><dd>{label}{#if mimetype && mimetype !== label}{" "}<span class="mono">({mimetype})</span>{/if}</dd>{/if}
-    {#if size !== undefined}<dt>Size</dt><dd>{formatSize(size)}{" "}<span class="mono">({exactSize(size)})</span></dd>{/if}
-    {#if sender}<dt>Sent by</dt><dd>{sender}{#if when}, {when}{/if}</dd>{/if}
-    <dt>Encryption</dt><dd>{file ? 'End-to-end encrypted: only people in the room can read it' : 'Not encrypted'}</dd>
+  <dl class="meta" aria-label={t("Details of {name}", { name })}>
+    <dt>{t("Name")}</dt><dd>{name}</dd>
+    {#if label}<dt>{t("Type")}</dt><dd>{label}{#if mimetype && mimetype !== label}{" "}<span class="mono">({mimetype})</span>{/if}</dd>{/if}
+    {#if size !== undefined}<dt>{t("Size")}</dt><dd>{formatSize(size)}{" "}<span class="mono">({exactSize(size)})</span></dd>{/if}
+    {#if sender}<dt>{t("Sent by")}</dt><dd>{sender}{#if when}, {when}{/if}</dd>{/if}
+    <dt>{t("Encryption")}</dt><dd>{file ? t('End-to-end encrypted: only people in the room can read it') : t('Not encrypted')}</dd>
   </dl>
 {/if}
-{#if phase === 'error'}<div class="err" role="alert">This file could not be downloaded.</div>{/if}
+{#if phase === 'error'}<div class="err" role="alert">{t("This file could not be downloaded.")}</div>{/if}
 
 <style>
   .file { display: flex; align-items: center; gap: 12px; width: min(380px, 100%); margin-top: 4px; padding: 10px 10px 10px 10px; border-radius: 12px; background: var(--tile); border: 1px solid var(--line); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { initials, tone } from './ui.svelte'
   import { thumb } from './media'
   let { name, size = 36, round = false, src, presence }: { name: string; size?: number; round?: boolean; src?: string; presence?: 'online' | 'unavailable' | 'offline' } = $props()
@@ -11,7 +12,7 @@
     thumb(mxc, size).then((u) => { if (live) url = u }, () => {})
     return () => { live = false }
   })
-  const label = $derived(presence === 'online' ? 'Online' : presence === 'unavailable' ? 'Away' : presence === 'offline' ? 'Offline' : '')
+  const label = $derived(presence === 'online' ? t('Online') : presence === 'unavailable' ? t('Away') : presence === 'offline' ? t('Offline') : '')
 </script>
 
 <span class="wrap" style="--s:{size}px">

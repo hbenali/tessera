@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import { chat, type MessageHit } from './matrix.svelte'
   import { shortTime } from './ui.svelte'
   import Avatar from './Avatar.svelte'
@@ -62,21 +63,21 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={onclose}>
-  <div class="box" role="dialog" tabindex="-1" aria-label="Search" onclick={(e) => e.stopPropagation()}>
-    <div class="field"><Icon name="search" size={16} /><input use:focus bind:value={q} oninput={() => (sel = 0)} onkeydown={key} placeholder="Jump to a room or search messages" aria-label="Search rooms and messages" /></div>
-    <div class="results" role="listbox" aria-label="Results">
+  <div class="box" role="dialog" tabindex="-1" aria-label={t('Search')} onclick={(e) => e.stopPropagation()}>
+    <div class="field"><Icon name="search" size={16} /><input use:focus bind:value={q} oninput={() => (sel = 0)} onkeydown={key} placeholder={t('Jump to a room or search messages')} aria-label={t('Search rooms and messages')} /></div>
+    <div class="results" role="listbox" aria-label={t('Results')}>
       {#each items as it, i (it.kind === 'room' ? 'r' + it.id : 'm' + it.hit.roomId + it.hit.eventId)}
         <button role="option" aria-selected={i === sel} class:sel={i === sel} onclick={() => go(it)}>
           {#if it.kind === 'room'}
-            <Avatar name={it.name} size={26} round={it.dm} /><span class="t">{it.name}</span><span class="k">Room</span>
+            <Avatar name={it.name} size={26} round={it.dm} /><span class="t">{it.name}</span><span class="k">{t('Room')}</span>
           {:else}
-            <Avatar name={it.hit.sender} size={26} round /><span class="t"><b>{it.hit.sender}</b> in {it.hit.roomName}<small>{it.hit.snippet}</small></span><span class="k">{shortTime(it.hit.ts)}</span>
+            <Avatar name={it.hit.sender} size={26} round />{@const who = t('{sender} in {room}', { room: it.hit.roomName }).split('{sender}')}<span class="t">{who[0]}<b>{it.hit.sender}</b>{who[1] ?? ''}<small>{it.hit.snippet}</small></span><span class="k">{shortTime(it.hit.ts)}</span>
           {/if}
         </button>
       {/each}
       {#if q.trim().length >= 2}
-        <p class="none" role="status">{#if searching}Searching the server…{:else if !items.length}Nothing found.{:else}&nbsp;{/if}{#if failed} The server search failed, showing this device only.{/if}</p>
-        <p class="none fine">Encrypted rooms cannot be searched by the server: they are searched on this device, among messages it has loaded.</p>
+        <p class="none" role="status">{#if searching}{t('Searching the server…')}{:else if !items.length}{t('Nothing found.')}{:else}&nbsp;{/if}{#if failed} {t('The server search failed, showing this device only.')}{/if}</p>
+        <p class="none fine">{t('Encrypted rooms cannot be searched by the server: they are searched on this device, among messages it has loaded.')}</p>
       {/if}
     </div>
   </div>

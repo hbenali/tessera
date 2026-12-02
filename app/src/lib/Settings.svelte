@@ -143,7 +143,7 @@
     <select class="lang" aria-label={t("Language")} value={i18n.lang} onchange={(e) => i18n.set(e.currentTarget.value as never)}>
       {#each LANGUAGES as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
     </select>
-    <p class="hint">Menus, the sidebar and the sign-in page are translated; the rest of Tessera is still in English.</p>
+    <p class="hint">{t("The translations were written with a machine and have not been reviewed by native speakers. Messages from the server stay as the server wrote them.")}</p>
     <h3 class="label">{t("Theme")}</h3>
     <div class="themes" role="radiogroup" aria-label={t("Theme")}>
       {#each THEMES as th (th.id)}

@@ -3,6 +3,7 @@ import * as sdk from 'matrix-js-sdk'
 import { CallErrorCode, CallEvent, CallState, CallType, createNewMatrixCall, type MatrixCall } from 'matrix-js-sdk/lib/webrtc/call'
 import { CallEventHandlerEvent } from 'matrix-js-sdk/lib/webrtc/callEventHandler'
 import { beep } from './sound'
+import { t } from './i18n.svelte'
 import { phaseOf, ringPolicy, whyEnded, type CallPhase } from './callstate'
 
 export interface ActiveCall {
@@ -41,9 +42,9 @@ class Calls {
   async place(roomId: string, video: boolean) {
     if (this.call || !this.client) return
     const call = createNewMatrixCall(this.client, roomId)
-    if (!call) throw new Error('Calls are not available in this browser')
+    if (!call) throw new Error(t('Calls are not available in this browser'))
     this.take(call, false, video)
-    try { await (video ? call.placeVideoCall() : call.placeVoiceCall()) } catch (e) { this.finish(e instanceof Error ? e.message : 'Could not start the call') }
+    try { await (video ? call.placeVideoCall() : call.placeVoiceCall()) } catch (e) { this.finish(e instanceof Error ? e.message : t('Could not start the call')) }
   }
 
   private take(call: MatrixCall, incoming: boolean, video = call.type === CallType.Video) {
@@ -79,7 +80,7 @@ class Calls {
     if (!this.call || !this.active) return
     this.stopRing()
     this.active.video = video
-    try { await this.call.answer(true, video) } catch (e) { this.finish(e instanceof Error ? e.message : 'Could not answer') }
+    try { await this.call.answer(true, video) } catch (e) { this.finish(e instanceof Error ? e.message : t('Could not answer')) }
   }
 
   /** Decline an incoming call, or hang up one in progress. */

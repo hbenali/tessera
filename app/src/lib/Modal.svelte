@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n.svelte'
   import type { Snippet } from 'svelte'
   let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props()
   const focus = (n: HTMLElement) => n.focus()
@@ -8,7 +9,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={onclose}>
   <div class="card" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" use:focus onclick={(e) => e.stopPropagation()}>
-    <header><h2>{title}</h2><button class="link" onclick={onclose}>Close</button></header>
+    <header><h2>{title}</h2><button class="link" onclick={onclose}>{t('Close')}</button></header>
     {@render children()}
   </div>
 </div>

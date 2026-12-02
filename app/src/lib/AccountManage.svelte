@@ -1,5 +1,6 @@
 <script lang="ts">
   import { chat } from './matrix.svelte'
+  import { t } from './i18n.svelte'
   let current = $state('')
   let next = $state('')
   let again = $state('')
@@ -16,43 +17,43 @@
   $effect(() => { loadIds() })
   async function change(e: Event) {
     e.preventDefault(); err = ''; msg = ''
-    if (next.length < 8) { err = 'Use at least 8 characters'; return }
-    try { await chat.changePassword(current, next, others); msg = 'Password changed'; current = next = again = '' } catch (x) { err = x instanceof Error ? x.message : 'Could not change the password' }
+    if (next.length < 8) { err = t('Use at least 8 characters'); return }
+    try { await chat.changePassword(current, next, others); msg = t('Password changed'); current = next = again = '' } catch (x) { err = x instanceof Error ? x.message : t('Could not change the password') }
   }
   async function drop(medium: string, address: string) {
     err = ''
-    try { await chat.removeThreePid(medium, address); await loadIds() } catch (x) { err = x instanceof Error ? x.message : 'Could not remove it' }
+    try { await chat.removeThreePid(medium, address); await loadIds() } catch (x) { err = x instanceof Error ? x.message : t('Could not remove it') }
   }
   async function deactivate() {
     err = ''
-    try { await chat.deactivateAccount(pw, erase) } catch (x) { err = x instanceof Error ? x.message : 'Could not deactivate' }
+    try { await chat.deactivateAccount(pw, erase) } catch (x) { err = x instanceof Error ? x.message : t('Could not deactivate') }
   }
 </script>
 
-<h3 class="label">Change password</h3>
+<h3 class="label">{t('Change password')}</h3>
 <form onsubmit={change}>
-  <label>Current password<input type="password" bind:value={current} autocomplete="current-password" required /></label>
-  <label>New password<input type="password" bind:value={next} autocomplete="new-password" minlength="8" required /></label>
-  <label>Repeat the new password<input type="password" bind:value={again} autocomplete="new-password" required />{#if mismatch}<small class="e">The passwords differ</small>{/if}</label>
-  <label class="chk"><input type="checkbox" bind:checked={others} /> Sign out my other sessions</label>
-  <button class="btn" disabled={!current || !next || next !== again}>Change password</button>
+  <label>{t('Current password')}<input type="password" bind:value={current} autocomplete="current-password" required /></label>
+  <label>{t('New password')}<input type="password" bind:value={next} autocomplete="new-password" minlength="8" required /></label>
+  <label>{t('Repeat the new password')}<input type="password" bind:value={again} autocomplete="new-password" required />{#if mismatch}<small class="e">{t('The passwords differ')}</small>{/if}</label>
+  <label class="chk"><input type="checkbox" bind:checked={others} /> {t('Sign out my other sessions')}</label>
+  <button class="btn" disabled={!current || !next || next !== again}>{t('Change password')}</button>
 </form>
 
 {#if ids.length}
-  <h3 class="label">Email and phone</h3>
-  <ul>{#each ids as t (t.medium + t.address)}<li><span>{t.address} <small>({t.medium === 'msisdn' ? 'phone' : t.medium})</small></span><button class="btn ghost sm" onclick={() => drop(t.medium, t.address)}>Remove</button></li>{/each}</ul>
-  <p class="hint">Adding an address needs a link sent to it; do that from your homeserver's own account page.</p>
+  <h3 class="label">{t('Email and phone')}</h3>
+  <ul>{#each ids as id (id.medium + id.address)}<li><span>{id.address} <small>({id.medium === 'msisdn' ? t('phone') : id.medium})</small></span><button class="btn ghost sm" onclick={() => drop(id.medium, id.address)}>{t('Remove')}</button></li>{/each}</ul>
+  <p class="hint">{t("Adding an address needs a link sent to it; do that from your homeserver's own account page.")}</p>
 {/if}
 
-<h3 class="label">Deactivate account</h3>
+<h3 class="label">{t('Deactivate account')}</h3>
 {#if danger}
-  <p class="warn">This cannot be undone. You will not be able to sign in again, and your user name cannot be reused.</p>
-  <label>Your password<input type="password" bind:value={pw} autocomplete="current-password" /></label>
-  <label class="chk"><input type="checkbox" bind:checked={erase} /> Ask the server to forget the messages I sent</label>
-  <label>Type <b>deactivate</b> to confirm<input bind:value={sure} autocomplete="off" /></label>
-  <div class="row"><button class="btn danger" disabled={sure !== 'deactivate'} onclick={deactivate}>Deactivate my account</button><button class="btn ghost" onclick={() => (danger = false)}>Cancel</button></div>
+  <p class="warn">{t('This cannot be undone. You will not be able to sign in again, and your user name cannot be reused.')}</p>
+  <label>{t('Your password')}<input type="password" bind:value={pw} autocomplete="current-password" /></label>
+  <label class="chk"><input type="checkbox" bind:checked={erase} /> {t('Ask the server to forget the messages I sent')}</label>
+  <label>{#each t('Type {word} to confirm').split(/(\{word\})/) as part}{#if part === '{word}'}<b>deactivate</b>{:else}{part}{/if}{/each}<input bind:value={sure} autocomplete="off" /></label>
+  <div class="row"><button class="btn danger" disabled={sure !== 'deactivate'} onclick={deactivate}>{t('Deactivate my account')}</button><button class="btn ghost" onclick={() => (danger = false)}>{t('Cancel')}</button></div>
 {:else}
-  <button class="btn ghost" onclick={() => (danger = true)}>Deactivate account…</button>
+  <button class="btn ghost" onclick={() => (danger = true)}>{t('Deactivate account…')}</button>
 {/if}
 {#if err}<p class="e" role="alert">{err}</p>{:else if msg}<p class="okm" role="status">{msg}</p>{/if}
 
