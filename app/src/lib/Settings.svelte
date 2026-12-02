@@ -97,7 +97,7 @@
         await chat.enablePush(pushCfg!)
       }
     } catch (e) {
-      pushErr = e instanceof Error ? e.message : 'Could not change background notifications'
+      pushErr = e instanceof Error ? e.message : t('Could not change background notifications')
     } finally {
       pushBusy = false
     }
@@ -105,7 +105,7 @@
   async function testNotification() {
     testSent = true
     const reg = await navigator.serviceWorker.ready
-    await reg.showNotification('Tessera', { body: 'Notifications are working.', icon: '/icon-192.png', tag: 'tessera-test' })
+    await reg.showNotification('Tessera', { body: t('Notifications are working.'), icon: '/icon-192.png', tag: 'tessera-test' })
   }
   let sound = $state(soundOn())
   let style = $state<Style>(soundStyle())
@@ -116,13 +116,13 @@
     const f = photo?.files?.[0]
     if (!f) return
     profileErr = ''
-    if (!f.type.startsWith('image/')) { profileErr = 'Choose an image file'; return }
-    try { await chat.setMyAvatar(f) } catch (x) { profileErr = x instanceof Error ? x.message : 'Could not upload' }
+    if (!f.type.startsWith('image/')) { profileErr = t('Choose an image file'); return }
+    try { await chat.setMyAvatar(f) } catch (x) { profileErr = x instanceof Error ? x.message : t('Could not upload') }
   }
   async function saveName(e: Event) {
     e.preventDefault()
     profileErr = ''
-    try { await chat.setMyName(name); name = '' } catch (x) { profileErr = x instanceof Error ? x.message : 'Could not save' }
+    try { await chat.setMyName(name); name = '' } catch (x) { profileErr = x instanceof Error ? x.message : t('Could not save') }
   }
   let kw = $state('')
   let kwErr = $state('')
@@ -131,7 +131,7 @@
   $effect(() => { security.refresh() })
 </script>
 
-<Modal title="Settings" onclose={() => (ui.modal = null)}>
+<Modal title={t("Settings")} onclose={() => (ui.modal = null)}>
   <div class="tabs" role="tablist">
     {#each [['look', 'Appearance'], ['security', 'Security'], ['notify', 'Notifications'], ['privacy', 'Privacy'], ['sessions', 'Sessions'], ['account', 'Account'], ['about', 'About']] as [k, label] (k)}
       <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)}>{t(label)}</button>
@@ -145,36 +145,36 @@
     </select>
     <p class="hint">Menus, the sidebar and the sign-in page are translated; the rest of Tessera is still in English.</p>
     <h3 class="label">{t("Theme")}</h3>
-    <div class="themes" role="radiogroup" aria-label="Theme">
-      {#each THEMES as t (t.id)}
-        <button class="theme" role="radio" aria-checked={ui.theme === t.id} class:on={ui.theme === t.id} onclick={() => ui.setTheme(t.id)}>
-          <span class="swatch" style="background:{t.bg};color:{t.fg}"><i style="background:{t.ac}"></i><b>Aa</b></span>
-          <span>{t.label}</span>
+    <div class="themes" role="radiogroup" aria-label={t("Theme")}>
+      {#each THEMES as th (th.id)}
+        <button class="theme" role="radio" aria-checked={ui.theme === th.id} class:on={ui.theme === th.id} onclick={() => ui.setTheme(th.id)}>
+          <span class="swatch" style="background:{th.bg};color:{th.fg}"><i style="background:{th.ac}"></i><b>Aa</b></span>
+          <span>{t(th.label)}</span>
         </button>
       {/each}
     </div>
-    <h3 class="label">Room layout</h3>
-    <LayoutPicker value={ui.layout} onpick={(l) => ui.setLayout(l)} label="Default room layout" />
-    <p class="hint">The look of every room that has not picked its own. Change one room from its details.</p>
+    <h3 class="label">{t("Room layout")}</h3>
+    <LayoutPicker value={ui.layout} onpick={(l) => ui.setLayout(l)} label={t("Default room layout")} />
+    <p class="hint">{t("The look of every room that has not picked its own. Change one room from its details.")}</p>
     <h3 class="label">{t("Messages")}</h3>
-    <div class="seg" role="radiogroup" aria-label="Message density">
-      {#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, t] (v)}
-        <button role="radio" aria-checked={ui.density === v} class:on={ui.density === v} onclick={() => ui.setLook({ density: v as 'compact' })}>{t}</button>
+    <div class="seg" role="radiogroup" aria-label={t("Message density")}>
+      {#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, lb] (v)}
+        <button role="radio" aria-checked={ui.density === v} class:on={ui.density === v} onclick={() => ui.setLook({ density: v as 'compact' })}>{t(lb)}</button>
       {/each}
     </div>
-    <div class="seg" role="radiogroup" aria-label="Text size" style="margin-top:8px">
-      {#each [['small', 'Small text'], ['normal', 'Normal text'], ['large', 'Large text']] as [v, t] (v)}
-        <button role="radio" aria-checked={ui.textSize === v} class:on={ui.textSize === v} onclick={() => ui.setLook({ textSize: v as 'small' })}>{t}</button>
+    <div class="seg" role="radiogroup" aria-label={t("Text size")} style="margin-top:8px">
+      {#each [['small', 'Small text'], ['normal', 'Normal text'], ['large', 'Large text']] as [v, lb] (v)}
+        <button role="radio" aria-checked={ui.textSize === v} class:on={ui.textSize === v} onclick={() => ui.setLook({ textSize: v as 'small' })}>{t(lb)}</button>
       {/each}
     </div>
-    <div class="seg" role="radiogroup" aria-label="Sent and seen ticks" style="margin-top:8px">
-      {#each [['all', 'Ticks on all'], ['latest', 'Latest only'], ['none', 'Hide ticks']] as [v, t] (v)}
-        <button role="radio" aria-checked={ui.ticks === v} class:on={ui.ticks === v} onclick={() => ui.setTicks(v as 'all')}>{t}</button>
+    <div class="seg" role="radiogroup" aria-label={t("Sent and seen ticks")} style="margin-top:8px">
+      {#each [['all', 'Ticks on all'], ['latest', 'Latest only'], ['none', 'Hide ticks']] as [v, lb] (v)}
+        <button role="radio" aria-checked={ui.ticks === v} class:on={ui.ticks === v} onclick={() => ui.setTicks(v as 'all')}>{t(lb)}</button>
       {/each}
     </div>
-    <p class="hint">The ✓ and ✓✓ beside your messages. “Latest only” keeps them on your newest message. Sending and failed messages always show their state, and the Seen line by the message box stays.</p>
-    <label class="check"><input type="checkbox" checked={ui.showMembership} onchange={(e) => { ui.setShowMembership(e.currentTarget.checked); chat.refreshMessages() }} /> Show joins, leaves and name changes in the timeline</label>
-    <p class="hint">These never move a room up the list, whether shown or not.</p>
+    <p class="hint">{t("The ✓ and ✓✓ beside your messages. “Latest only” keeps them on your newest message. Sending and failed messages always show their state, and the Seen line by the message box stays.")}</p>
+    <label class="check"><input type="checkbox" checked={ui.showMembership} onchange={(e) => { ui.setShowMembership(e.currentTarget.checked); chat.refreshMessages() }} /> {t("Show joins, leaves and name changes in the timeline")}</label>
+    <p class="hint">{t("These never move a room up the list, whether shown or not.")}</p>
     <h3 class="label">{t("My settings")}</h3>
     <p class="hint">{t("Save the settings of this browser (appearance, room list, sound, language) to a file, or load them from one, for example on another device. Accounts, keys and messages are never included.")}</p>
     <div class="actions">
@@ -193,121 +193,121 @@
     {/if}
     {#if backupErr}<p class="err" role="alert">{backupErr}</p>{:else if backupNote}<p class="status ok" role="status">{backupNote}</p>{/if}
   {:else if tab === 'security'}
-    <p class="status" class:ok={security.verified}>{security.verified ? 'This session is verified.' : 'This session is not verified.'}
-      <span class="mono">Key backup {security.hasBackup ? 'on' : 'off'}</span></p>
+    <p class="status" class:ok={security.verified}>{security.verified ? t('This session is verified.') : t('This session is not verified.')}
+      <span class="mono">{security.hasBackup ? t('Key backup on') : t('Key backup off')}</span></p>
 
     {#if security.generatedKey}
       <div class="key">
-        <p><b>Save your recovery key.</b> It is shown once. Without it, encrypted history can be lost.</p>
+        <p><b>{t('Save your recovery key.')}</b> {t('It is shown once. Without it, encrypted history can be lost.')}</p>
         <code>{security.generatedKey}</code>
-        <div class="row"><button class="btn ghost" onclick={() => navigator.clipboard.writeText(security.generatedKey)}>Copy</button>
-          <button class="btn" onclick={() => (security.generatedKey = '')}>I have saved it</button></div>
+        <div class="row"><button class="btn ghost" onclick={() => navigator.clipboard.writeText(security.generatedKey)}>{t("Copy")}</button>
+          <button class="btn" onclick={() => (security.generatedKey = '')}>{t("I have saved it")}</button></div>
       </div>
     {:else}
-      <h3 class="label">Verify with another device</h3>
-      <button class="btn" disabled={security.busy} onclick={() => security.requestVerification()}>Start verification</button>
-      <h3 class="label">Restore with recovery key</h3>
+      <h3 class="label">{t("Verify with another device")}</h3>
+      <button class="btn" disabled={security.busy} onclick={() => security.requestVerification()}>{t("Start verification")}</button>
+      <h3 class="label">{t("Restore with recovery key")}</h3>
       <form onsubmit={(e) => { e.preventDefault(); security.restore(recovery); recovery = '' }}>
-        <input bind:value={recovery} placeholder="Recovery key" autocomplete="off" />
-        <button class="btn" disabled={security.busy || !recovery}>Restore</button>
+        <input bind:value={recovery} placeholder={t("Recovery key")} autocomplete="off" />
+        <button class="btn" disabled={security.busy || !recovery}>{t("Restore")}</button>
       </form>
-      <h3 class="label">First time: set up encryption</h3>
+      <h3 class="label">{t("First time: set up encryption")}</h3>
       <form onsubmit={(e) => { e.preventDefault(); security.setup(password); password = '' }}>
-        <input type="password" bind:value={password} placeholder="Account password" autocomplete="current-password" />
-        <button class="btn" disabled={security.busy || !password}>Set up</button>
+        <input type="password" bind:value={password} placeholder={t("Account password")} autocomplete="current-password" />
+        <button class="btn" disabled={security.busy || !password}>{t("Set up")}</button>
       </form>
     {/if}
     {#if security.message}<div class="err" role="alert">{security.message}</div>{/if}
   {:else if tab === 'notify'}
-    <h3 class="label">Keywords</h3>
-    <p class="hint">Get notified when a message contains one of these words, in any room. Stored as standard push rules, so other clients honour them too.</p>
-    <form class="kwform" onsubmit={async (e) => { e.preventDefault(); kwErr = keywordProblem(kw, chat.keywords) ?? ''; if (kwErr) return; try { await chat.addKeyword(kw); kw = '' } catch (x) { kwErr = x instanceof Error ? x.message : 'Could not add it' } }}>
-      <input aria-label="New keyword" placeholder="A word or phrase" bind:value={kw} maxlength="50" /><button class="btn">Add</button>
+    <h3 class="label">{t("Keywords")}</h3>
+    <p class="hint">{t("Get notified when a message contains one of these words, in any room. Stored as standard push rules, so other clients honour them too.")}</p>
+    <form class="kwform" onsubmit={async (e) => { e.preventDefault(); kwErr = keywordProblem(kw, chat.keywords) ?? ''; if (kwErr) return; try { await chat.addKeyword(kw); kw = '' } catch (x) { kwErr = x instanceof Error ? x.message : t('Could not add it') } }}>
+      <input aria-label={t("New keyword")} placeholder={t("A word or phrase")} bind:value={kw} maxlength="50" /><button class="btn">{t("Add")}</button>
     </form>
     {#if kwErr}<p class="err" role="alert">{kwErr}</p>{/if}
-    <ul class="kws">{#each chat.keywords as w (w)}<li><span>{w}</span><button class="icon-btn" aria-label="Remove keyword {w}" onclick={() => chat.removeKeyword(w).catch((x) => (kwErr = x instanceof Error ? x.message : 'Could not remove it'))}><Icon name="x" size={14} /></button></li>{/each}</ul>
-    <h3 class="label">Sound</h3>
+    <ul class="kws">{#each chat.keywords as w (w)}<li><span>{w}</span><button class="icon-btn" aria-label="{t('Remove keyword')} {w}" onclick={() => chat.removeKeyword(w).catch((x) => (kwErr = x instanceof Error ? x.message : t('Could not remove it')))}><Icon name="x" size={14} /></button></li>{/each}</ul>
+    <h3 class="label">{t("Sound")}</h3>
     <div class="switches">
-      <label class="switch"><span><b>Play a sound when a message arrives</b><small>Follows your notification settings: a muted room is silent, a room set to mentions only sounds only for a mention, and do not disturb or quiet hours silence it. A mention gets a longer sound. It is kept quiet and rare: one sound covers a burst, and a busy room sounds at most once a minute. Browsers allow sound only after you have clicked or typed in the page.</small></span>
+      <label class="switch"><span><b>{t("Play a sound when a message arrives")}</b><small>{t("Follows your notification settings: a muted room is silent, a room set to mentions only sounds only for a mention, and do not disturb or quiet hours silence it. A mention gets a longer sound. It is kept quiet and rare: one sound covers a burst, and a busy room sounds at most once a minute. Browsers allow sound only after you have clicked or typed in the page.")}</small></span>
         <input type="checkbox" role="switch" checked={sound} onchange={(e) => { sound = e.currentTarget.checked; setSoundOn(sound) }} /></label>
     </div>
     {#if sound}
       <div class="row soundrow">
-        <div class="seg" role="radiogroup" aria-label="Sound">
+        <div class="seg" role="radiogroup" aria-label={t("Sound")}>
           {#each STYLES as s (s.id)}
-            <button role="radio" aria-checked={style === s.id} class:on={style === s.id} onclick={() => { style = s.id; setSoundStyle(s.id); beep('message', { force: true, style: s.id }) }}>{s.label}</button>
+            <button role="radio" aria-checked={style === s.id} class:on={style === s.id} onclick={() => { style = s.id; setSoundStyle(s.id); beep('message', { force: true, style: s.id }) }}>{t(s.label)}</button>
           {/each}
         </div>
-        <button class="btn ghost" onclick={() => beep('message', { force: true, style })}>Play</button>
-        <button class="btn ghost" onclick={() => beep('mention', { force: true, style })}>Play mention</button>
+        <button class="btn ghost" onclick={() => beep('message', { force: true, style })}>{t("Play")}</button>
+        <button class="btn ghost" onclick={() => beep('mention', { force: true, style })}>{t("Play mention")}</button>
       </div>
     {/if}
-    <h3 class="label">Do not disturb</h3>
+    <h3 class="label">{t("Do not disturb")}</h3>
     {#if chat.manualDnd}
-      <p class="status ok">On {chat.dnd?.until ? `until ${new Date(chat.dnd.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'until you turn it off'}.</p>
-      <button class="btn" onclick={() => chat.endDnd()}>Turn off</button>
+      <p class="status ok">{chat.dnd?.until ? t('On until {time}.', { time: new Date(chat.dnd.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('On until you turn it off.')}</p>
+      <button class="btn" onclick={() => chat.endDnd()}>{t("Turn off")}</button>
     {:else}
-      <p class="hint">Silence notifications for a while. Choose a duration from your name in the sidebar, or here.</p>
-      <div class="row"><button class="btn ghost" onclick={() => chat.setDnd(Date.now() + 3600_000)}>1 hour</button><button class="btn ghost" onclick={() => chat.setDnd(Date.now() + 8 * 3600_000)}>8 hours</button><button class="btn ghost" onclick={() => chat.setDnd(null)}>Until I turn it off</button></div>
+      <p class="hint">{t("Silence notifications for a while. Choose a duration from your name in the sidebar, or here.")}</p>
+      <div class="row"><button class="btn ghost" onclick={() => chat.setDnd(Date.now() + 3600_000)}>{t("1 hour")}</button><button class="btn ghost" onclick={() => chat.setDnd(Date.now() + 8 * 3600_000)}>{t("8 hours")}</button><button class="btn ghost" onclick={() => chat.setDnd(null)}>{t("Until I turn it off")}</button></div>
     {/if}
-    <h3 class="label">Automatic reply</h3>
+    <h3 class="label">{t("Automatic reply")}</h3>
     <div class="switches">
-      <label class="switch"><span><b>Reply when someone mentions me</b><small>While do not disturb or quiet hours are on, send the message below to anyone who tags you.</small></span>
+      <label class="switch"><span><b>{t("Reply when someone mentions me")}</b><small>{t("While do not disturb or quiet hours are on, send the message below to anyone who tags you.")}</small></span>
         <input type="checkbox" role="switch" checked={chat.autoReply.enabled} onchange={(e) => chat.setAutoReply({ enabled: e.currentTarget.checked })} /></label>
     </div>
     {#if chat.autoReply.enabled}
-      <label class="field">Message
+      <label class="field">{t('Message')}
         <textarea rows="3" maxlength="500" value={chat.autoReply.message} onchange={(e) => chat.setAutoReply({ message: e.currentTarget.value })}></textarea>
       </label>
-      <label class="check"><input type="checkbox" checked={chat.autoReply.dms} onchange={(e) => chat.setAutoReply({ dms: e.currentTarget.checked })} /> Also reply to direct messages</label>
-      <p class="hint">Use <span class="mono">{'{until}'}</span> for the time it ends, for example "Back at {'{until}'}." Sent as a notice, at most once per room every 6 hours, and never to another automatic message. It only works while Tessera is open on some device: Matrix has no server-side auto-reply.</p>
+      <label class="check"><input type="checkbox" checked={chat.autoReply.dms} onchange={(e) => chat.setAutoReply({ dms: e.currentTarget.checked })} /> {t("Also reply to direct messages")}</label>
+      <p class="hint">{t('Use {until} for the time it ends, for example “Back at {until}.” Sent as a notice, at most once per room every 6 hours, and never to another automatic message. It only works while Tessera is open on some device: Matrix has no server-side auto-reply.')}</p>
     {/if}
-    <h3 class="label">Quiet hours</h3>
+    <h3 class="label">{t("Quiet hours")}</h3>
     <div class="switches">
-      <label class="switch"><span><b>Do not disturb on a schedule</b><small>{chat.quietNow ? 'Quiet hours are on now.' : 'Silence notifications at fixed times, on the days you choose.'}</small></span>
+      <label class="switch"><span><b>{t("Do not disturb on a schedule")}</b><small>{chat.quietNow ? t('Quiet hours are on now.') : t('Silence notifications at fixed times, on the days you choose.')}</small></span>
         <input type="checkbox" role="switch" checked={chat.schedule.enabled} onchange={(e) => chat.setSchedule({ enabled: e.currentTarget.checked })} /></label>
     </div>
     {#if chat.schedule.enabled}
-      <div class="days" role="group" aria-label="Days quiet hours start on">
+      <div class="days" role="group" aria-label={t("Days quiet hours start on")}>
         {#each [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as [d, label] (d)}
           <button class="day" class:on={chat.schedule.days.includes(d as number)} aria-pressed={chat.schedule.days.includes(d as number)}
-            onclick={() => chat.setSchedule({ days: chat.schedule.days.includes(d as number) ? chat.schedule.days.filter((x) => x !== d) : [...chat.schedule.days, d as number] })}>{label}</button>
+            onclick={() => chat.setSchedule({ days: chat.schedule.days.includes(d as number) ? chat.schedule.days.filter((x) => x !== d) : [...chat.schedule.days, d as number] })}>{t(label as string)}</button>
         {/each}
       </div>
       <div class="times">
-        <label>From<input type="time" value={chat.schedule.from} onchange={(e) => e.currentTarget.value && chat.setSchedule({ from: e.currentTarget.value })} /></label>
-        <label>Until<input type="time" value={chat.schedule.to} onchange={(e) => e.currentTarget.value && chat.setSchedule({ to: e.currentTarget.value })} /></label>
+        <label>{t("From")}<input type="time" value={chat.schedule.from} onchange={(e) => e.currentTarget.value && chat.setSchedule({ from: e.currentTarget.value })} /></label>
+        <label>{t("Until")}<input type="time" value={chat.schedule.to} onchange={(e) => e.currentTarget.value && chat.setSchedule({ to: e.currentTarget.value })} /></label>
       </div>
-      <p class="hint">{chat.schedule.from === chat.schedule.to ? 'The same start and end means the whole day.' : chat.schedule.to < chat.schedule.from ? 'Runs overnight: the end is the next morning.' : 'Starts and ends on the same day.'} The days are the days it starts on. Background notifications still arrive during quiet hours, silently, because browsers require every push to show something.</p>
+      <p class="hint">{chat.schedule.from === chat.schedule.to ? t('The same start and end means the whole day.') : chat.schedule.to < chat.schedule.from ? t('Runs overnight: the end is the next morning.') : t('Starts and ends on the same day.')} {t('The days are the days it starts on. Background notifications still arrive during quiet hours, silently, because browsers require every push to show something.')}</p>
     {/if}
-    <p class="hint">Unread counts keep counting. If background notifications are on, the server is also told to stop sending while this is on, and it then does not count new messages as unread; everything else stays as it was.</p>
-    <h3 class="label">Desktop notifications</h3>
+    <p class="hint">{t("Unread counts keep counting. If background notifications are on, the server is also told to stop sending while this is on, and it then does not count new messages as unread; everything else stays as it was.")}</p>
+    <h3 class="label">{t("Desktop notifications")}</h3>
     {#if perm === 'unsupported'}
-      <p class="hint">This browser does not support notifications.</p>
+      <p class="hint">{t("This browser does not support notifications.")}</p>
     {:else if perm === 'granted'}
-      <p class="status ok">Enabled. You will be notified of new messages while this tab is in the background.</p>
+      <p class="status ok">{t("Enabled. You will be notified of new messages while this tab is in the background.")}</p>
     {:else if perm === 'denied'}
-      <p class="hint">Blocked in your browser settings. Allow notifications for this site, then reload.</p>
+      <p class="hint">{t("Blocked in your browser settings. Allow notifications for this site, then reload.")}</p>
     {:else}
-      <p class="hint">Get a notification when a message arrives in a room you are not looking at.</p>
-      <button class="btn" onclick={enableNotifications}>Enable notifications</button>
+      <p class="hint">{t("Get a notification when a message arrives in a room you are not looking at.")}</p>
+      <button class="btn" onclick={enableNotifications}>{t("Enable notifications")}</button>
     {/if}
-    <h3 class="label">When Tessera is closed</h3>
+    <h3 class="label">{t("When Tessera is closed")}</h3>
     {#if !canPush}
-      <p class="hint">This browser cannot receive background notifications.</p>
+      <p class="hint">{t("This browser cannot receive background notifications.")}</p>
     {:else if pushCfg === undefined}
-      <p class="hint">Checking…</p>
+      <p class="hint">{t("Checking…")}</p>
     {:else if pushCfg === null}
-      <p class="hint">Background notifications need a push gateway, which this site has not set up. Notifications above still work while a Tessera tab is open. Whoever runs this site can follow docs/push.md.</p>
+      <p class="hint">{t("Background notifications need a push gateway, which this site has not set up. Notifications above still work while a Tessera tab is open. Whoever runs this site can follow docs/push.md.")}</p>
     {:else}
-      <p class="status" class:ok={chat.pushOn}>{chat.pushOn ? 'On: you will be notified even when Tessera is closed.' : 'Off.'}</p>
-      <p class="hint">Only the event id goes through the push gateway. The text is fetched from your homeserver by this browser, and not for encrypted rooms. Turning it on keeps your session available to this browser's background worker until you turn it off or sign out.</p>
+      <p class="status" class:ok={chat.pushOn}>{chat.pushOn ? t('On: you will be notified even when Tessera is closed.') : t('Off.')}</p>
+      <p class="hint">{t("Only the event id goes through the push gateway. The text is fetched from your homeserver by this browser, and not for encrypted rooms. Turning it on keeps your session available to this browser's background worker until you turn it off or sign out.")}</p>
       <div class="row">
-        <button class="btn" disabled={pushBusy || perm === 'denied'} onclick={togglePush}>{chat.pushOn ? 'Turn off' : 'Turn on'}</button>
-        {#if chat.pushOn}<button class="btn ghost" onclick={testNotification}>Send a test notification</button>{/if}
+        <button class="btn" disabled={pushBusy || perm === 'denied'} onclick={togglePush}>{chat.pushOn ? t('Turn off') : t('Turn on')}</button>
+        {#if chat.pushOn}<button class="btn ghost" onclick={testNotification}>{t("Send a test notification")}</button>{/if}
       </div>
-      {#if perm === 'denied'}<p class="hint">Notifications are blocked in your browser settings for this site.</p>{/if}
-      {#if testSent}<p class="hint" role="status">Sent. If nothing appeared, check your system's notification settings.</p>{/if}
+      {#if perm === 'denied'}<p class="hint">{t("Notifications are blocked in your browser settings for this site.")}</p>{/if}
+      {#if testSent}<p class="hint" role="status">{t("Sent. If nothing appeared, check your system's notification settings.")}</p>{/if}
       {#if pushErr}<div class="err" role="alert">{pushErr}</div>{/if}
       <h3 class="label">{t("Quick reply buttons")}</h3>
       <p class="hint">{t("Short answers shown as buttons on a notification, sent as a reply with one tap. A phone shows Reply and the first one; a computer may show more. They follow your account to your other devices.")}</p>
@@ -344,31 +344,31 @@
       {#if !chat.pushOn && devices.length}<p class="hint">{t("This browser is not on the list: turn it on above if it should get notifications.")}</p>{/if}
       {#if removeErr}<div class="err" role="alert">{removeErr}</div>{/if}
     {/if}
-    <h3 class="label">App</h3>
+    <h3 class="label">{t("App")}</h3>
     {#if install.canInstall}
-      <p class="hint">Install Tessera as an app with its own window and icon.</p>
-      <button class="btn" onclick={() => install.ask()}>Install Tessera</button>
+      <p class="hint">{t("Install Tessera as an app with its own window and icon.")}</p>
+      <button class="btn" onclick={() => install.ask()}>{t("Install Tessera")}</button>
     {:else if install.installed}
-      <p class="status ok">Installed.</p>
+      <p class="status ok">{t("Installed.")}</p>
     {:else if help}
-      <p class="hint"><b>{help.title}</b></p>
-      <ol class="hint steps">{#each help.steps as st (st)}<li>{st}</li>{/each}</ol>
-      {#if help.note}<p class="hint">{help.note}</p>{/if}
+      <p class="hint"><b>{t(help.title)}</b></p>
+      <ol class="hint steps">{#each help.steps as st (st)}<li>{t(st)}</li>{/each}</ol>
+      {#if help.note}<p class="hint">{t(help.note)}</p>{/if}
     {:else}
-      <p class="hint">Your browser offers installing from its menu or address bar when this is supported.</p>
+      <p class="hint">{t("Your browser offers installing from its menu or address bar when this is supported.")}</p>
     {/if}
-    <p class="hint">Message text is shown in the notification for unencrypted rooms and, once decrypted on this device, for encrypted ones. Notifications follow your Matrix push rules.</p>
+    <p class="hint">{t("Message text is shown in the notification for unencrypted rooms and, once decrypted on this device, for encrypted ones. Notifications follow your Matrix push rules.")}</p>
   {:else if tab === 'privacy'}
-    <h3 class="label">What others can see</h3>
+    <h3 class="label">{t("What others can see")}</h3>
     <div class="switches">
-      <label class="switch"><span><b>Send typing notifications</b><small>People in the room see "… is typing" while you write.</small></span>
+      <label class="switch"><span><b>{t("Send typing notifications")}</b><small>{t("People in the room see \"… is typing\" while you write.")}</small></span>
         <input type="checkbox" role="switch" checked={chat.privacy.typing} onchange={(e) => chat.setPrivacy({ typing: e.currentTarget.checked })} /></label>
-      <label class="switch"><span><b>Send read receipts</b><small>People see that you have read their messages ("Seen"). When off, the server still clears your own unread count, and your other devices follow.</small></span>
+      <label class="switch"><span><b>{t("Send read receipts")}</b><small>{t("People see that you have read their messages (\"Seen\"). When off, the server still clears your own unread count, and your other devices follow.")}</small></span>
         <input type="checkbox" role="switch" checked={chat.privacy.receipts} onchange={(e) => chat.setPrivacy({ receipts: e.currentTarget.checked })} /></label>
-      <label class="switch"><span><b>Show link previews</b><small>Your homeserver fetches a linked page to build a small card. It sees the link (never in encrypted rooms, where no previews are made).</small></span>
+      <label class="switch"><span><b>{t("Show link previews")}</b><small>{t("Your homeserver fetches a linked page to build a small card. It sees the link (never in encrypted rooms, where no previews are made).")}</small></span>
         <input type="checkbox" role="switch" checked={chat.privacy.linkPreviews} onchange={(e) => chat.setPrivacy({ linkPreviews: e.currentTarget.checked })} /></label>
     </div>
-    <p class="hint">Sending a message always shows that you were there. To read a single room without being seen, use <b>Read quietly</b> in its menu. Presence (online, away) is set from the sidebar.</p>
+    <p class="hint">{#each t('Sending a message always shows that you were there. To read a single room without being seen, use {quiet} in its menu. Presence (online, away) is set from the sidebar.').split(/(\{quiet\})/) as part}{#if part === '{quiet}'}<b>{t('Read quietly')}</b>{:else}{part}{/if}{/each}</p>
   {:else if tab === 'sessions'}
     <Sessions />
     <KeyBackup />
@@ -380,20 +380,20 @@
       <div><b>{chat.me.name || chat.userId}</b><div class="hint mono">{chat.userId}</div></div>
     </div>
     <input type="file" accept="image/*" hidden bind:this={photo} onchange={pickPhoto} />
-    <button class="btn ghost" onclick={() => photo?.click()}>Change photo</button>
+    <button class="btn ghost" onclick={() => photo?.click()}>{t("Change photo")}</button>
     <form onsubmit={saveName}>
-      <label class="grow">Display name<input bind:value={name} maxlength="80" placeholder={chat.me.name} /></label>
-      <button class="btn" disabled={!name.trim() || name.trim() === chat.me.name}>Save</button>
+      <label class="grow">{t("Display name")}<input bind:value={name} maxlength="80" placeholder={chat.me.name} /></label>
+      <button class="btn" disabled={!name.trim() || name.trim() === chat.me.name}>{t("Save")}</button>
     </form>
     {#if profileErr}<div class="err" role="alert">{profileErr}</div>{/if}
-    <h3 class="label">Status</h3>
-    <div class="seg" role="radiogroup" aria-label="Status">
-      {#each [['online', 'Online'], ['unavailable', 'Away'], ['offline', 'Invisible']] as [v, t] (v)}
-        <button role="radio" aria-checked={chat.myStatus === v} class:on={chat.myStatus === v} onclick={() => chat.setStatus(v as 'online')}>{t}</button>
+    <h3 class="label">{t("Status")}</h3>
+    <div class="seg" role="radiogroup" aria-label={t("Status")}>
+      {#each [['online', 'Online'], ['unavailable', 'Away'], ['offline', 'Invisible']] as [v, lb] (v)}
+        <button role="radio" aria-checked={chat.myStatus === v} class:on={chat.myStatus === v} onclick={() => chat.setStatus(v as 'online')}>{t(lb)}</button>
       {/each}
     </div>
-    <p class="hint">Invisible shows you as offline. Presence must be enabled on your homeserver for others to see it.</p>
-    <h3 class="label">Session</h3>
+    <p class="hint">{t("Invisible shows you as offline. Presence must be enabled on your homeserver for others to see it.")}</p>
+    <h3 class="label">{t("Session")}</h3>
     <button class="btn" onclick={() => { if (!outArmed) { outArmed = true; setTimeout(() => (outArmed = false), 4000) } else chat.logout() }} onblur={() => (outArmed = false)}>{outArmed ? t('Press again to sign out. Messages that are not backed up may be lost.') : t('Sign out')}</button>
     <AccountManage />
   {/if}
