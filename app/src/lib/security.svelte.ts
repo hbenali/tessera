@@ -52,6 +52,27 @@ class Security {
   private attached!: () => void
   private ready = new Promise<void>((r) => { this.attached = r })
 
+  /** Forget the account that was open (its cached key, password and verification state) before another one starts. */
+  reset() {
+    // every action waits for `ready` (renewed below) before it uses the client, so this is never read as null
+    this.client = null as unknown as sdk.MatrixClient
+    this.keyBytes = null
+    this.password = ''
+    this.verified = false
+    this.hasBackup = false
+    this.busy = false
+    this.message = ''
+    this.generatedKey = ''
+    this.request = null
+    this.phase = VerificationPhase.Unsent
+    this.sas = null
+    this.qr = null
+    this.reciprocate = null
+    this.scanError = ''
+    this.qrPending = Promise.resolve()
+    this.ready = new Promise<void>((r) => { this.attached = r })
+  }
+
   attach(client: sdk.MatrixClient) {
     this.client = client
     this.attached()
@@ -61,15 +82,15 @@ class Security {
   }
 
   async refresh() {
-    const crypto = this.client?.getCrypto()
-    if (!crypto) return
-    const status = await crypto.getUserVerificationStatus(this.client.getUserId()!)
-    const dev = await crypto.getDeviceVerificationStatus(
-      this.client.getUserId()!,
-      this.client.getDeviceId()!,
-    )
+    const c = this.client
+    const crypto = c?.getCrypto()
+    if (!c || !crypto) return
+    const status = await crypto.getUserVerificationStatus(c.getUserId()!)
+    const dev = await crypto.getDeviceVerificationStatus(c.getUserId()!, c.getDeviceId()!)
+    const backup = !!(await crypto.getKeyBackupInfo().catch(() => null))
+    if (c !== this.client) return // another account was opened meanwhile
     this.verified = status.isCrossSigningVerified() && !!dev?.crossSigningVerified
-    this.hasBackup = !!(await crypto.getKeyBackupInfo().catch(() => null))
+    this.hasBackup = backup
   }
 
   private async run(label: string, fn: () => Promise<void>) {

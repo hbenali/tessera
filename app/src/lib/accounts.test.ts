@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNTS_KEY, after, readAccounts, remove, shortId, upsert, type Account } from './accounts'
+import { ACCOUNTS_KEY, accountLabel, after, readAccounts, remove, shortId, upsert, type Account } from './accounts'
 
 const a = (id: string, extra: Partial<Account> = {}): Account => ({ baseUrl: 'https://h', accessToken: 't' + id, userId: `@${id}:h`, deviceId: 'D' + id, ...extra })
 
@@ -26,4 +26,14 @@ describe('accounts', () => {
     expect(readAccounts(store(JSON.stringify([a('ann'), { userId: 1 }, null])))).toHaveLength(1)
   })
   it('shortens an id', () => expect(shortId('@ann:example.org')).toBe('ann'))
+  it('names accounts so two on one server, or one person on two servers, can be told apart', () => {
+    const ann = { ...a('ann'), userId: '@ann:one.org' }
+    const ann2 = { ...a('ann'), userId: '@ann:two.org' }
+    const bob = a('bob', { name: 'Bob' })
+    const bob2 = { ...a('bob2', { name: 'Bob' }) }
+    expect(accountLabel(ann, [ann])).toBe('ann')
+    expect(accountLabel(ann, [ann, ann2])).toBe('ann (@ann:one.org)')
+    expect(accountLabel(bob, [ann, bob])).toBe('Bob')
+    expect(accountLabel(bob2, [bob, bob2])).toBe('Bob (@bob2:h)')
+  })
 })

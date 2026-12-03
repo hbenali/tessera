@@ -752,4 +752,13 @@ export const de: Record<string, string> = {
   'New messages': 'Neue Nachrichten',
   '{n} new messages': '{n} neue Nachrichten',
   '{what} since {when}': '{what} seit {when}',
+  'End the call before switching accounts.': 'Beende den Anruf, bevor du das Konto wechselst.',
+  'Invited you': 'Hat dich eingeladen',
+  'Encrypted message': 'Verschlüsselte Nachricht',
+  'New message': 'Neue Nachricht',
+  'Open with which account?': 'Mit welchem Konto öffnen?',
+  'Open now': 'Geöffnet',
+  'In this room': 'In diesem Raum',
+  'Unread messages in your other accounts': 'Ungelesene Nachrichten in deinen anderen Konten',
+  'Share from': 'Teilen von',
 }

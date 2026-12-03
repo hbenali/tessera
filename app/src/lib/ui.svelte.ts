@@ -175,7 +175,9 @@ class Ui {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(this.theme, dark))
   }
   /** A shortcut or link that asked for a screen, waiting for the app to be ready to show it. */
-  pending = $state<{ action?: import('./shortcuts').Action; view?: import('./shortcuts').ListView; matrix?: string } | null>(null)
+  pending = $state<{ action?: import('./shortcuts').Action; view?: import('./shortcuts').ListView; matrix?: string; account?: string } | null>(null)
+  /** A link that several saved accounts could open: which one should (see AccountPick). `joined` are those already in the room. */
+  linkChoice = $state<{ uri: string; label: string; joined: string[] } | null>(null)
   /** A person (from a matrix:u/ link) to fill into the direct message box, for you to confirm. */
   newPrefill = $state<string | null>(null)
 }

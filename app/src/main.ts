@@ -3,7 +3,7 @@ import './app.css'
 import App from './App.svelte'
 import { install } from './lib/install.svelte'
 import { SHARE_KEY, readShare, readShareFiles, withoutShare } from './lib/share'
-import { readShortcut, withoutShortcut } from './lib/shortcuts'
+import { keepLink, keptLink, linkFromHash, readShortcut, withoutShortcut } from './lib/shortcuts'
 import { ui } from './lib/ui.svelte'
 
 install.listen()
@@ -22,14 +22,23 @@ install.listen()
   // Opened from an app shortcut (long-press the icon) or a link that names a screen.
   const sc = readShortcut(location.search)
   if (sc.action || sc.view || sc.matrix) { ui.pending = sc; history.replaceState(null, '', withoutShortcut(location.href)) }
+  // Opened as a matrix.to link with Tessera's address in place of matrix.to (https://tessera.example/#/#room:server).
+  const hashLink = linkFromHash(location.hash)
+  if (hashLink) { ui.pending = { ...ui.pending, matrix: hashLink }; history.replaceState(null, '', location.pathname + location.search) }
+  // A link waits through signing in, single sign-on's round trip included, until the app can open it.
+  if (ui.pending?.matrix) keepLink(ui.pending.matrix)
+  else { const kept = keptLink(); if (kept) ui.pending = { ...ui.pending, matrix: kept } }
 }
 
 // Already open when a shortcut or share is used: the installed app is focused instead of reloaded, and told what to show.
 type LaunchQueue = { setConsumer(f: (p: { targetURL?: string }) => void): void }
 ;(window as unknown as { launchQueue?: LaunchQueue }).launchQueue?.setConsumer(({ targetURL }) => {
   if (!targetURL) return
-  const q = new URL(targetURL).search
+  const target = new URL(targetURL)
+  const q = target.search
   const sc = readShortcut(q)
+  const hashLink = linkFromHash(target.hash)
+  if (hashLink) sc.matrix = hashLink
   if (sc.action || sc.view || sc.matrix) ui.pending = sc
   const text = readShare(q)
   if (text) { try { sessionStorage.setItem(SHARE_KEY, text) } catch { /* kept in memory */ } ui.shared = text }

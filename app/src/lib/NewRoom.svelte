@@ -5,6 +5,7 @@
   import Avatar from './Avatar.svelte'
   import { chat } from './matrix.svelte'
   import { ui } from './ui.svelte'
+  import { parseMatrixLink } from './matrixuri'
 
   let value = $state('')
   let encrypted = $state(true)
@@ -60,6 +61,8 @@
   async function submit(e: Event) {
     e.preventDefault()
     try {
+      // a link (matrix.to, matrix:) goes where it points, so its via servers and message are kept and nothing is joined unasked
+      if (ui.newTab === 'join' && /^(https?|matrix|web\+matrix):/i.test(value.trim()) && parseMatrixLink(value)) { ui.modal = null; await chat.openMatrixLink(value.trim()); return }
       if (ui.newTab === 'join') await chat.joinRoom(value.trim())
       else if (ui.newTab === 'dm') await chat.startDM(value.trim())
       else if (ui.newTab === 'space') await chat.createSpace(value.trim())

@@ -1,5 +1,5 @@
 import { t } from './i18n.svelte'
-import { allDrafts, clearDrafts, setDraft } from './drafts'
+import { allDrafts, clearDrafts, forgetDrafts, setDraft, setDraftOwner } from './drafts'
 import { describe as describePreview, isPreviewable, previewLine, sortRooms, stripReplyFallback, type PreviewKind, type RoomOrder } from './roompreview'
 import { inviteTarget } from './commands'
 import { safeFileName } from './files'
@@ -16,13 +16,14 @@ import { keywordActions, keywordRuleId, normalizeKeyword, readKeywords } from '.
 import { rank, splitServer, toPublicRoom, type PublicRoom } from './directory'
 import { firstUnread } from './jump'
 import { calls } from './calls.svelte'
-import { parseMatrixUri } from './matrixuri'
+import { parseMatrixLink, parseMatrixToHash, type MatrixLink } from './matrixuri'
+import { Watcher, type Notif } from './watch'
 import { ui } from './ui.svelte'
 import { activityTs, memberNotice } from './membership'
 import { mergeRoomTheme, parseRoomTheme, type Layout, type RoomTheme } from './layout'
 import { clearSnapshot, writeSnapshot } from './snapshot'
 import { shareContent, forwardContent } from './forward'
-import { after, readAccounts, remove as removeAccount, save as saveAccounts, upsert, type Account } from './accounts'
+import { accountLabel, after, readAccounts, remove as removeAccount, save as saveAccounts, upsert, type Account } from './accounts'
 import { readBridge, type Bridge } from './bridge'
 import { SHARE_KEY } from './share'
 import { takeShared } from './sharedfiles'
@@ -41,7 +42,7 @@ import { cleanQuickReplies, parseQuickReplies, DEFAULT_QUICK } from './quickrepl
 import { decryptAttachment, encryptAttachment, isEncryptedFile, type EncryptedFile } from './attachments'
 import { beep, unlockAudio } from './sound'
 import { format, parse, type Route } from './route'
-import { within, PUSH_APP_ID, currentSubscription, storePushSession, storeWorkerDnd, storeWorkerQuick, subscribe, unsubscribe, type PushConfig } from './push'
+import { within, PUSH_APP_ID, currentSubscription, hasPushSession, storePushSession, storeWorkerDnd, storeWorkerQuick, subscribe, unsubscribe, type PushConfig } from './push'
 import { DEFAULT_REPLY, DEFAULT_SCHEDULE, inSchedule, parseAutoReply, parseSchedule, replyText, scheduleEnd, type AutoReply, type Schedule } from './dnd'
 
 const SESSION_KEY = 'tessera.session'
@@ -220,6 +221,15 @@ export interface RoomSettings {
   can: { joinRules: boolean; history: boolean; encrypt: boolean; powerLevels: boolean; redact: boolean }
 }
 
+// Set once per page (see bindPage), and the background watchers of the accounts that are not open: neither is reset by
+// an account switch.
+let pageBound = false
+let bounced: { room: string; at: number } | null = null
+let starting: Promise<void> | null = null
+let switching = false
+let queued: { userId: string; hash: string } | null = null
+const watchers = new Map<string, Watcher>()
+
 class Chat {
   client: sdk.MatrixClient | null = null
   userId = $state('')
@@ -320,10 +330,10 @@ class Chat {
     }
   }
 
-  async start(s: Session) {
-    this.userId = s.userId
-    saveAccounts(upsert(readAccounts(), s))
-    this.accounts = readAccounts()
+  /** Listeners on the page itself, set once: they outlive an account switch, which starts a new client but not a new page. */
+  private bindPage() {
+    if (pageBound) return
+    pageBound = true
     // A tapped notification asks the open window to show its room. Listen from the very start: the room list can
     // appear from the local cache well before the first sync, and the hash is read again when it completes.
     navigator.serviceWorker?.addEventListener('message', (e) => {
@@ -333,6 +343,35 @@ class Chat {
         else location.hash = e.data.hash
       }
     })
+    window.addEventListener('popstate', () => this.routed && this.applyRoute())
+    // The browser knows the network is gone before the next sync fails, and knows it is back before the sync retries.
+    window.addEventListener('offline', () => (this.offline = true))
+    window.addEventListener('online', () => { this.client?.retryImmediately(); for (const w of watchers.values()) w.poke() })
+    // A message that arrives in the room I am looking at is read: say so (once the tab is visible, and in a burst only once).
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return
+      this.readOpenRoomSoon()
+      // A reminder that came due while the tab slept (timers are slowed or stopped in a hidden tab).
+      void this.checkReminders()
+      for (const w of watchers.values()) w.poke()
+    })
+    setInterval(() => this.clock++, 30_000)
+  }
+
+  /** Start a session. A switch waits for a start in progress to finish, so two clients never run into each other. */
+  async start(s: Session) {
+    const run = this.run(s)
+    starting = run
+    try { await run } finally { if (starting === run) starting = null }
+  }
+
+  private async run(s: Session) {
+    this.userId = s.userId
+    setDraftOwner(s.userId)
+    saveAccounts(upsert(readAccounts(), s))
+    this.accounts = readAccounts()
+    this.bindPage()
+    this.syncWatchers()
     const store = new sdk.IndexedDBStore({
       indexedDB: window.indexedDB,
       localStorage: window.localStorage,
@@ -363,7 +402,6 @@ class Chat {
       this.maybeNotify(ev)
       this.maybeAutoReply(ev)
     })
-    window.addEventListener('popstate', () => this.routed && this.applyRoute())
     client.on(sdk.ClientEvent.Sync, (state) => {
       if (state === 'PREPARED' || state === 'SYNCING') {
         this.ready = true
@@ -379,9 +417,6 @@ class Chat {
         this.offline = true
       }
     })
-    // The browser knows the network is gone before the next sync fails, and knows it is back before the sync retries.
-    window.addEventListener('offline', () => (this.offline = true))
-    window.addEventListener('online', () => this.client?.retryImmediately())
     client.on(sdk.RoomEvent.Timeline, (ev, _room, toStart, _removed, data) => {
       this.refreshRooms()
       this.refreshMessages()
@@ -391,8 +426,6 @@ class Chat {
       }
       if (!toStart && data?.liveEvent && _room?.roomId === this.activeRoom && ev.getSender() !== this.userId) this.readOpenRoomSoon()
     })
-    // A message that arrives in the room I am looking at is read: say so (once the tab is visible, and in a burst only once).
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.readOpenRoomSoon() })
     client.on(sdk.RoomEvent.Receipt, () => { this.refreshRooms(); this.scheduleRefresh() })
     client.on(sdk.ThreadEvent.Update as never, (() => this.scheduleRefresh()) as never)
     client.on(sdk.ThreadEvent.NewReply as never, (() => this.scheduleRefresh()) as never)
@@ -428,9 +461,6 @@ class Chat {
     this.loadQuickReplies()
     this.loadSaved()
     this.loadReminders()
-    setInterval(() => this.clock++, 30_000)
-    // A reminder that came due while the tab slept (timers are slowed or stopped in a hidden tab).
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.checkReminders() })
   }
 
   async logout() {
@@ -452,6 +482,7 @@ class Chat {
     if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next))
     else localStorage.removeItem(SESSION_KEY)
     if (!next) clearDrafts()
+    else forgetDrafts(this.userId)
     history.replaceState(null, '', location.pathname)
     location.reload()
   }
@@ -469,6 +500,7 @@ class Chat {
     clearSnapshot(this.userId)
     if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next))
     else { localStorage.removeItem(SESSION_KEY); clearDrafts() }
+    if (next) forgetDrafts(this.userId)
     try { sessionStorage.setItem('tessera.ended', this.userId) } catch { /* the notice is optional */ }
     history.replaceState(null, '', location.pathname)
     location.reload()
@@ -480,13 +512,140 @@ class Chat {
   private activeAccount(): Account | undefined {
     return readAccounts().find((a) => a.userId === this.userId)
   }
-  /** Carry on as another saved account. The page reloads: one account runs at a time. */
-  switchTo(userId: string) {
+  /**
+   * Carry on as another saved account, without reloading the page: the open client stops, everything it showed is
+   * forgotten, and the other account starts (from its local cache, so its rooms appear at once). `hash` is where to go
+   * there (a room route); without one it reopens the room that account had open last.
+   */
+  async switchTo(userId: string, hash = ''): Promise<void> {
+    // A switch asked for while another runs (a notification tapped, an account picked) is done next, not dropped.
+    if (switching) { queued = { userId, hash }; return }
     const a = readAccounts().find((x) => x.userId === userId)
-    if (!a || userId === this.userId) return
-    localStorage.setItem(SESSION_KEY, JSON.stringify(a))
-    history.replaceState(null, '', location.pathname)
-    location.reload()
+    if (!a) return
+    if (userId === this.userId) { if (hash) location.hash = hash; return }
+    if (calls.active && calls.active.phase !== 'ended') { this.error = t('End the call before switching accounts.'); return }
+    switching = true
+    try {
+      // The open account may still be starting (its encryption store opening): let it finish before stopping it.
+      if (starting) await starting.catch(() => {})
+      this.teardown()
+      localStorage.setItem(SESSION_KEY, JSON.stringify(a))
+      history.replaceState(null, '', location.pathname + location.search + hash)
+      this.reset()
+      await this.start(a)
+    } catch {
+      // Half started (its store or encryption would not open): the page starts again on that account, from scratch.
+      location.reload()
+      return
+    } finally {
+      switching = false
+    }
+    const next = queued
+    queued = null
+    if (next) await this.switchTo(next.userId, next.hash)
+  }
+
+  /** Stop the open account's client and timers; its local stores stay, for when it is opened again. */
+  private teardown() {
+    const c = this.client
+    for (const tm of [this.snapTimer, this.dndTimer, this.readTimer, this.refreshTimer, this.remindTimer]) clearTimeout(tm)
+    if (this.ready && this.userId) writeSnapshot(this.userId, this.rooms)
+    c?.stopClient()
+    c?.removeAllListeners()
+    navigator.serviceWorker?.controller?.postMessage({ type: 'stream-clear' }) // video streams hold the old token
+    security.reset()
+    for (const m of this.media.values()) void m.then((u) => URL.revokeObjectURL(u)).catch(() => {})
+    ui.modal = null
+    ui.roomMenu = null
+    ui.userCard = null
+    ui.viewer = null
+    ui.details = false
+    ui.media = false
+    ui.roomSearch = false
+    ui.exportImage = null
+    ui.exportDialog = false
+    ui.newPrefill = null
+    ui.linkChoice = null
+  }
+
+  /**
+   * Put every field back as a new Chat has it. Read from a fresh instance, so a field added later is reset too; what
+   * belongs to the browser rather than the account (the saved accounts, the others' counts, the list order) is kept.
+   */
+  private reset() {
+    const fresh = new Chat() as unknown as Record<string, unknown>
+    const self = this as unknown as Record<string, unknown>
+    const keys = new Set(Object.keys(fresh))
+    for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(Chat.prototype))) if (d.get && d.set) keys.add(k)
+    // pinToken keeps counting, so a pinned list still loading for the last account can never pass for this one's
+    for (const k of ['accounts', 'others', 'roomOrder', 'offline', 'pinToken']) keys.delete(k)
+    for (const k of keys) if (typeof fresh[k] !== 'function') self[k] = fresh[k]
+  }
+
+  /**
+   * The other saved accounts, looked at in the background while this one is open: their unread counts, whether the
+   * server ended their session. Keyed by user id, so two accounts on the same server are kept apart.
+   */
+  others = $state<Record<string, { count: number; highlights: number; more: boolean; rooms: Record<string, number> }>>({})
+  /** Unread notifications across the other accounts, for the badge and the title. */
+  get othersUnread(): number {
+    return Object.values(this.others).reduce((n, o) => n + o.count, 0)
+  }
+
+  /** Start watching every saved account but the open one, and stop watching the open one and any that went away. */
+  private syncWatchers() {
+    const all = readAccounts()
+    for (const [id, w] of watchers) {
+      if (id !== this.userId && all.some((a) => a.userId === id && a.accessToken === w.account.accessToken)) continue
+      w.stop()
+      watchers.delete(id)
+      delete this.others[id]
+    }
+    for (const a of all) {
+      if (a.userId === this.userId || watchers.has(a.userId)) continue
+      const w = new Watcher(a, {
+        update: (u) => { if (watchers.get(a.userId) === w) this.others[a.userId] = u },
+        fresh: (list) => { if (watchers.get(a.userId) === w) void this.notifyOther(w, list) },
+        ended: () => { if (watchers.get(a.userId) === w && a.userId !== this.userId) this.otherEnded(a.userId) },
+      })
+      watchers.set(a.userId, w)
+      w.start()
+    }
+  }
+
+  /** Another account's session was ended by its server: forget it here, as signing out of it would. */
+  private otherEnded(userId: string) {
+    watchers.get(userId)?.stop()
+    watchers.delete(userId)
+    delete this.others[userId]
+    saveAccounts(removeAccount(readAccounts(), userId))
+    clearSnapshot(userId)
+    forgetDrafts(userId)
+    this.accounts = readAccounts()
+  }
+
+  /** A desktop notification for a message to an account that is not the open one; clicking it opens it there. */
+  private async notifyOther(w: Watcher, list: Notif[]) {
+    if (this.dndActive) return
+    // with background notifications on for that account, its pushes already notify on this device
+    if (await hasPushSession(w.account.userId).catch(() => false)) return
+    const fresh = list.filter((n) => n.ts > Date.now() - 5 * 60_000).slice(0, 3)
+    if (!fresh.length) return
+    beep(fresh.some((n) => n.highlight) ? 'mention' : 'message')
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    const who = accountLabel(w.account, readAccounts())
+    for (const n of fresh) {
+      const room = await w.roomName(n.room)
+      const what = n.invite ? t('Invited you') : n.body !== undefined ? plainMarkdown(plainMentions(stripReplyFallback(n.body), () => undefined)).replace(/\s+/g, ' ').trim().slice(0, 200) : n.encrypted ? t('Encrypted message') : t('New message')
+      const note = new Notification(`${room ?? n.sender} · ${who}`, { body: room ? `${n.sender}: ${what}` : what, tag: `${w.account.userId} ${n.room}` })
+      note.onclick = () => { window.focus(); void this.switchTo(w.account.userId, n.invite ? '' : format({ room: n.room, event: n.event })) }
+    }
+  }
+
+  /** The other accounts that are in a room, as far as their servers say. */
+  async othersIn(roomId: string): Promise<string[]> {
+    const ids = await Promise.all([...watchers.values()].map(async (w) => ((await w.joined()).has(roomId) ? w.account.userId : '')))
+    return ids.filter(Boolean)
   }
   /** Show the sign-in page to add another account, remembering which one to come back to. */
   addAccount() {
@@ -522,7 +681,8 @@ class Chat {
   private async backfillPreview(room: sdk.Room) {
     const c = this.client
     if (!c) return
-    this.backfilled.set(room.roomId, 'pending')
+    const backfilled = this.backfilled // an account switch replaces it: a late answer lands in the old one
+    backfilled.set(room.roomId, 'pending')
     try {
       const filter = new sdk.Filter(this.userId)
       filter.setDefinition({ room: { timeline: { types: ['m.room.message', 'm.room.encrypted', 'm.sticker', 'm.poll.start'] } } } as never)
@@ -532,13 +692,13 @@ class Chat {
         const ev = mapper(raw)
         await c.decryptEventIfNeeded(ev).catch(() => {})
         if (!isPreviewable({ type: ev.getType(), sender: ev.getSender() ?? '', content: ev.getContent(), redacted: ev.isRedacted() })) continue
-        this.backfilled.set(room.roomId, this.describeEvent(room, ev))
+        backfilled.set(room.roomId, this.describeEvent(room, ev))
         this.refreshRooms()
         return
       }
-      this.backfilled.set(room.roomId, 'none')
+      backfilled.set(room.roomId, 'none')
     } catch {
-      this.backfilled.set(room.roomId, 'none') // e.g. an invitation we cannot read yet; not retried in a loop
+      backfilled.set(room.roomId, 'none') // e.g. an invitation we cannot read yet; not retried in a loop
     }
     this.refreshRooms()
   }
@@ -646,6 +806,13 @@ class Chat {
 
   /** Open whatever the address bar names. On a first start with no link, reopen the last room. */
   applyRoute(initial = false) {
+    // Tessera's address in the matrix.to shape (https://tessera.example/#/#room:server): open it as a link, and tidy the address.
+    if (parseMatrixToHash(location.hash)) {
+      const link = 'https://matrix.to/' + location.hash
+      history.replaceState(null, '', location.pathname + location.search)
+      void this.openMatrixLink(link)
+      return
+    }
     let r = parse(location.hash)
     this.routeMissing = null
     if (!r.room && initial) {
@@ -665,7 +832,34 @@ class Chat {
     } else {
       this.activeRoom = null
       this.routeMissing = r.room
+      if (this.routeHint?.room !== r.room) this.routeHint = null
+      void this.elsewhere(r)
     }
+  }
+
+  /** How to join the room the address names, when a link said more than its id: the alias it was given as, servers to join through. */
+  routeHint = $state<{ room: string; label: string; via: string[]; event?: string } | null>(null)
+
+  /**
+   * The address names a room this account is not in (a tapped notification, a pasted link): if exactly one of the other
+   * saved accounts is in it, carry on there. Never twice in a row for one room, so stale membership cannot bounce between two.
+   */
+  private async elsewhere(r: Route) {
+    if (!r.room?.startsWith('!') || this.accounts.length < 2) return
+    if (bounced && bounced.room === r.room && Date.now() - bounced.at < 15_000) return
+    const there = await this.othersIn(r.room)
+    if (there.length !== 1 || this.routeMissing !== r.room) return
+    bounced = { room: r.room, at: Date.now() }
+    await this.switchTo(there[0], format(r))
+  }
+
+  /** Join the room the address names, through the servers its link gave, and show the message it pointed at. */
+  async joinRoute() {
+    const room = this.routeMissing
+    if (!room) return
+    const hint = this.routeHint?.room === room ? this.routeHint : null
+    await this.joinRoom(hint?.label.startsWith('#') ? hint.label : room, hint?.via ?? [])
+    if (hint?.event) await this.jumpToEvent(hint.event)
   }
 
   closeRoom() {
@@ -1453,17 +1647,20 @@ class Chat {
       this.firing = true
       try {
         const server = parseReminders(await c.getAccountDataFromServer(REMINDERS_TYPE as never))
+        if (c !== this.client) return // switched to another account meanwhile: these are not its reminders
         const now = Date.now()
         const go = dueReminders(server, now)
         const left = server.filter((r) => r.due > now)
         if (go.length) await c.setAccountData(REMINDERS_TYPE as never, { items: left } as never)
+        if (c !== this.client) return
         this.reminders = left
         if (go.length) {
           this.fired = [...go.filter((g) => !this.fired.some((f) => f.event === g.event)), ...this.fired].slice(0, 20)
           void this.notifyReminders(go)
         }
-      } catch { /* offline: try again at the next check */ } finally { this.firing = false }
+      } catch { /* offline: try again at the next check */ } finally { if (c === this.client) this.firing = false }
     }
+    if (c !== this.client) return
     // The next one, checked at least every minute (the clock can jump, and a slept laptop wakes late).
     const next = this.reminders.find((r) => r.due > Date.now())
     this.remindTimer = setTimeout(() => void this.checkReminders(), next ? Math.min(Math.max(next.due - Date.now(), 250), 60_000) : 60_000)
@@ -1636,16 +1833,52 @@ class Chat {
   /** No connection to the homeserver right now (the network is down, or its last sync failed). Messages wait in the outbox. */
   offline = $state(typeof navigator !== 'undefined' && !navigator.onLine)
 
-  /** A matrix: link opened in Tessera: go to the room (or event), or offer to message the person. It never acts without a click. */
-  async openMatrixLink(uri: string) {
-    const link = parseMatrixUri(uri)
+  /**
+   * A link opened in Tessera (matrix:, matrix.to, Tessera's own address in the matrix.to shape, or a bare id): go to the
+   * room or message, or offer to message the person. It never joins or creates anything without a click. With several
+   * accounts it opens in the one that is in the room, and asks which when that is not clear; `account` is the answer.
+   */
+  async openMatrixLink(uri: string, account?: string): Promise<void> {
+    const link = parseMatrixLink(uri)
     if (!link) { this.error = t('That Matrix link is not one Tessera can open.'); return }
-    if (link.kind === 'user') { ui.newPrefill = link.id; ui.open('dm'); return }
-    let room = link.ref
-    if (room.startsWith('#')) {
-      try { room = (await this.client!.getRoomIdForAlias(room)).room_id } catch { this.error = t('Could not find {ref}.', { ref: link.ref }); return }
+    if (account && account !== this.userId) {
+      if (!this.accounts.some((a) => a.userId === account)) return
+      ui.pending = { matrix: uri, account } // picked up by the shell once the other account is ready
+      await this.switchTo(account)
+      return
     }
-    location.hash = format({ room, event: link.event })
+    const many = this.accounts.length > 1
+    if (link.kind === 'user') {
+      if (many && !account) { ui.linkChoice = { uri, label: link.id, joined: [] }; return }
+      ui.newPrefill = link.id
+      ui.open('dm')
+      return
+    }
+    const target = await this.resolveLink(link)
+    if (!target) { this.error = t('Could not find {ref}.', { ref: link.ref }); return }
+    if (many && !account && this.client?.getRoom(target.room)?.getMyMembership() !== 'join') {
+      const there = await this.othersIn(target.room)
+      if (there.length === 1) return this.openMatrixLink(uri, there[0])
+      ui.linkChoice = { uri, label: link.ref, joined: there }
+      return
+    }
+    this.routeHint = { room: target.room, label: link.ref, via: target.via, event: link.event }
+    const hash = format({ room: target.room, event: link.event })
+    if (location.hash === hash) this.applyRoute()
+    else location.hash = hash
+  }
+
+  /** The room id a link names, and servers that can be asked to join it (the link's own, or the alias's). */
+  private async resolveLink(link: Extract<MatrixLink, { kind: 'room' }>): Promise<{ room: string; via: string[] } | null> {
+    const serverOf = (id: string) => (id.includes(':') ? [id.slice(id.indexOf(':') + 1)] : [])
+    if (!link.ref.startsWith('#')) return { room: link.ref, via: link.via.length ? link.via : serverOf(link.ref) }
+    const known = this.client?.getRooms().find((x) => x.getCanonicalAlias() === link.ref || x.getAltAliases().includes(link.ref))
+    try {
+      const r = await this.client!.getRoomIdForAlias(link.ref)
+      return { room: r.room_id, via: link.via.length ? link.via : (r.servers ?? []).slice(0, 8) }
+    } catch {
+      return known ? { room: known.roomId, via: link.via } : null
+    }
   }
 
   /** The outbox: messages that could not be sent are sent again, oldest first, as soon as the connection is back. */
@@ -1918,13 +2151,15 @@ class Chat {
 
   /** Load my own display name and avatar; the sidebar shows them. */
   async loadProfile() {
+    const c = this.client
     try {
-      const p = await this.client!.getProfileInfo(this.userId)
+      const p = await c!.getProfileInfo(this.userId)
+      if (c !== this.client) return // switched to another account meanwhile
       this.me = { name: p.displayname || this.userId, avatar: p.avatar_url }
       const mine = this.activeAccount() // gone if the account was just signed out: never write a half account back
       if (mine) { saveAccounts(upsert(readAccounts(), { ...mine, name: this.me.name, avatar: this.me.avatar })); this.accounts = readAccounts() }
     } catch {
-      this.me = { name: this.userId }
+      if (c === this.client) this.me = { name: this.userId }
     }
   }
 
@@ -1960,8 +2195,10 @@ class Chat {
   /** Is a pusher registered on the homeserver for this browser's subscription? Also keeps the service worker's session fresh. */
   async refreshPush() {
     try {
+      const c = this.client
       const sub = await currentSubscription()
-      const { pushers } = await this.client!.getPushers()
+      const { pushers } = await c!.getPushers()
+      if (c !== this.client) return // switched to another account meanwhile
       this.pushers = pushers as unknown as Pusher[]
       this.pushOn = !!sub && pushers.some((p) => p.app_id === PUSH_APP_ID && p.pushkey === sub.p256dh)
       if (this.pushOn) {
@@ -2019,7 +2256,7 @@ class Chat {
     const sub = await currentSubscription().catch(() => null)
     if (sub) await this.client?.setPusher({ kind: null, app_id: PUSH_APP_ID, pushkey: sub.p256dh } as never).catch(() => {})
     await unsubscribe().catch(() => {})
-    await storePushSession(null).catch(() => {})
+    await storePushSession(null, this.userId).catch(() => {})
     await storeWorkerDnd(null).catch(() => {})
     await storeWorkerQuick(null).catch(() => {})
     this.pushOn = false
@@ -2382,9 +2619,9 @@ class Chat {
     await c.sendStateEvent(spaceId, 'm.space.child' as never, (on ? { via } : {}) as never, roomId)
   }
 
-  async joinRoom(alias: string) {
-    const r = await this.client!.joinRoom(alias)
-    this.openRoom(r.roomId)
+  async joinRoom(alias: string, via: string[] = []) {
+    const r = await this.client!.joinRoom(alias, via.length ? { viaServers: via } : undefined)
+    await this.openRoom(r.roomId)
   }
 }
 

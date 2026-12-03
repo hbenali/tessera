@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { PASSWORD, SYNAPSE, app, launch, seed, signIn } from './lib.mjs'
 
-describe('several accounts, one at a time', () => {
+describe('several accounts', () => {
   let server, browser, data, page
   const me = () => page.locator('footer .me')
   const menu = () => page.locator('footer .me').click()
@@ -36,8 +36,9 @@ describe('several accounts, one at a time', () => {
   it('switches between the accounts', async () => {
     await menu()
     await page.getByRole('menuitem', { name: /Switch to/ }).click()
+    // the switch happens in place, without a reload: wait for the other account to show
+    await page.waitForFunction(() => /alice_/.test(document.querySelector('footer .me')?.textContent ?? ''), null, { timeout: 30_000 })
     await page.getByRole('navigation', { name: 'Rooms' }).waitFor({ timeout: 30_000 })
-    assert.match(await me().innerText(), /alice_/)
     await menu()
     await page.getByRole('menuitem', { name: /Switch to .*bob/ }).waitFor()
     await page.keyboard.press('Escape')

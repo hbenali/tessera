@@ -1,4 +1,5 @@
 // What the installed app is asked to do when it is opened from a shortcut or a link. SDK-free.
+import { parseMatrixToHash } from './matrixuri'
 export type Action = 'search' | 'new' | 'explore' | 'join'
 export type ListView = 'all' | 'unread' | 'mentions' | 'favourites' | 'people' | 'rooms'
 export interface Shortcut { action?: Action; view?: ListView; matrix?: string }
@@ -21,4 +22,19 @@ export const withoutShortcut = (href: string): string => {
   u.searchParams.delete('view')
   u.searchParams.delete('matrix')
   return u.pathname + (u.search || '') + u.hash
+}
+
+/** Tessera's own address in the matrix.to shape (#/#room:server, #/@person:server…), as the matrix.to link it stands for. */
+export const linkFromHash = (hash: string): string | undefined => (parseMatrixToHash(hash) ? 'https://matrix.to/' + hash : undefined)
+
+const LINK_KEY = 'tessera.link'
+/** Keep a link to open for this tab, through signing in. */
+export function keepLink(link: string, storage: Pick<Storage, 'setItem'> = sessionStorage) {
+  try { storage.setItem(LINK_KEY, link.slice(0, 600)) } catch { /* it stays in memory */ }
+}
+export function keptLink(storage: Pick<Storage, 'getItem'> = sessionStorage): string | undefined {
+  try { return storage.getItem(LINK_KEY) ?? undefined } catch { return undefined }
+}
+export function dropLink(storage: Pick<Storage, 'removeItem'> = sessionStorage) {
+  try { storage.removeItem(LINK_KEY) } catch { /* nothing kept */ }
 }

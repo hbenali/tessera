@@ -121,6 +121,17 @@ self.addEventListener('fetch', (e) => {
 // stored the session in IndexedDB (and removes it when they are turned off), so the text is fetched here, straight
 // from the homeserver. Encrypted rooms cannot be read in a worker and show a generic message.
 const storedSession = () => stored('session')
+// Each account that turned background notifications on in this browser keeps its own session, and a push names its
+// account (the pusher's default_payload carries user_id): the text is fetched, and Reply, Like and Mark as read are
+// done, as that account and never as another one that happens to be open. A push that names an account with no session
+// here gets the generic text and no buttons.
+async function sessionFor(userId) {
+  if (typeof userId !== 'string' || !userId) return storedSession()
+  const own = await stored('session:' + userId)
+  if (own) return own
+  const last = await storedSession() // stored before sessions were kept per account
+  return last?.userId === userId ? last : null
+}
 function stored(key) {
   return new Promise((resolve) => {
     const r = indexedDB.open('tessera-push', 1)
@@ -147,8 +158,8 @@ async function matrix(s, path) {
 
 // A quick reaction from the notification itself. Only readable (unencrypted) events offer it: a worker cannot
 // encrypt, and a reaction sent in the clear into an encrypted room would be refused or leak that it exists.
-async function likeEvent(roomId, eventId) {
-  const s = await storedSession()
+async function likeEvent(roomId, eventId, userId) {
+  const s = await sessionFor(userId)
   if (!s) throw new Error('no session')
   const txn = `tessera-like-${Date.now()}-${Math.random().toString(36).slice(2)}`
   const res = await fetch(`${s.baseUrl}/_matrix/client/v3/rooms/${enc(roomId)}/send/m.reaction/${txn}`, {
@@ -160,8 +171,8 @@ async function likeEvent(roomId, eventId) {
 }
 
 // Reply from the notification: a quote-reply to the message, in a readable room only (the worker cannot encrypt).
-async function replyEvent(roomId, eventId, text) {
-  const s = await storedSession()
+async function replyEvent(roomId, eventId, text, userId) {
+  const s = await sessionFor(userId)
   const body = String(text ?? '').trim().slice(0, 4000)
   if (!s || !body) throw new Error('nothing to send')
   const txn = `tessera-reply-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -177,8 +188,8 @@ async function replyEvent(roomId, eventId, text) {
 
 // Mark as read from the notification. A private receipt: it clears the unread count on every device without telling anyone
 // you have read it (which also matches "read quietly"). It works for encrypted rooms too, since it needs only the event id.
-async function readEvent(roomId, eventId) {
-  const s = await storedSession()
+async function readEvent(roomId, eventId, userId) {
+  const s = await sessionFor(userId)
   if (!s) throw new Error('no session')
   const res = await fetch(`${s.baseUrl}/_matrix/client/v3/rooms/${enc(roomId)}/receipt/m.read.private/${enc(eventId)}`, {
     method: 'POST',
@@ -196,10 +207,11 @@ self.addEventListener('message', (e) => {
   if (d?.type === 'stream') e.ports[0]?.postMessage(openStream(d) ? 'ok' : 'refused')
   if (d?.type === 'stream-end' && typeof d.id === 'string') streams.delete(d.id)
   if (d?.type === 'stream-clear') streams.clear()
-  if (d?.type === 'read' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(readEvent(d.room_id, d.event_id).catch(() => {}))
-  if (d?.type === 'reply' && typeof d.room_id === 'string' && typeof d.text === 'string') e.waitUntil(replyEvent(d.room_id, typeof d.event_id === 'string' ? d.event_id : undefined, d.text).catch(() => {}))
-  if (d?.type === 'quick' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(replyEvent(d.room_id, d.event_id, quickTextOf(d.data, d.action)).catch(() => {}))
-  if (d?.type === 'like' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(likeEvent(d.room_id, d.event_id).catch(() => {}))
+  const who = typeof d?.user_id === 'string' ? d.user_id : undefined
+  if (d?.type === 'read' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(readEvent(d.room_id, d.event_id, who).catch(() => {}))
+  if (d?.type === 'reply' && typeof d.room_id === 'string' && typeof d.text === 'string') e.waitUntil(replyEvent(d.room_id, typeof d.event_id === 'string' ? d.event_id : undefined, d.text, who).catch(() => {}))
+  if (d?.type === 'quick' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(replyEvent(d.room_id, d.event_id, quickTextOf(d.data, d.action), who).catch(() => {}))
+  if (d?.type === 'like' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(likeEvent(d.room_id, d.event_id, who).catch(() => {}))
 })
 
 // ---- The notification picture -------------------------------------------------------------------------------------------
@@ -276,15 +288,15 @@ async function composeIcon(room, sender) {
 }
 
 async function describePush(n) {
-  const s = n.event_id && n.room_id ? await storedSession() : null
-  if (!s) return { title: 'Tessera', body: 'New message' }
+  const s = n.event_id && n.room_id ? await sessionFor(n.user_id) : null
+  if (!s) return { title: 'Tessera', body: 'New message', canLike: false, canRead: false }
   const [event, room, roomAvatar, members] = await Promise.all([
     matrix(s, `/rooms/${enc(n.room_id)}/event/${enc(n.event_id)}`).catch(() => null),
     matrix(s, `/rooms/${enc(n.room_id)}/state/m.room.name`).catch(() => null),
     matrix(s, `/rooms/${enc(n.room_id)}/state/m.room.avatar`).catch(() => null),
     matrix(s, `/rooms/${enc(n.room_id)}/joined_members`).catch(() => null),
   ])
-  if (!event) return { title: 'Tessera', body: 'New message' }
+  if (!event) return { title: 'Tessera', body: 'New message', canLike: false, canRead: false }
   const profile = await matrix(s, `/profile/${enc(event.sender)}`).catch(() => null)
   const who = profile?.displayname || event.sender
   const c = event.content ?? {}
@@ -377,7 +389,7 @@ self.addEventListener('push', (e) => {
         tag: n.room_id || 'tessera',
         renotify: !quiet,
         silent: quiet,
-        data: { room_id: n.room_id, event_id: n.event_id, quick },
+        data: { room_id: n.room_id, event_id: n.event_id, user_id: typeof n.user_id === 'string' ? n.user_id : undefined, quick },
         actions: buttons,
       })
     })(),
@@ -386,13 +398,13 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
-  const { room_id: room, event_id: event } = e.notification.data ?? {}
+  const { room_id: room, event_id: event, user_id: who } = e.notification.data ?? {}
   const hash = room ? `#/room/${enc(room)}${event ? '/' + enc(event) : ''}` : ''
   e.waitUntil(
     (async () => {
       if (e.action === 'read' && room && event) {
         try {
-          await readEvent(room, event)
+          await readEvent(room, event, who)
           return
         } catch {
           /* could not mark it: open the room so the person can */
@@ -400,7 +412,7 @@ self.addEventListener('notificationclick', (e) => {
       }
       if (e.action === 'reply' && room && typeof e.reply === 'string' && e.reply.trim()) {
         try {
-          await replyEvent(room, event, e.reply)
+          await replyEvent(room, event, e.reply, who)
           return
         } catch {
           /* could not send: open the room, the person can write it there */
@@ -410,7 +422,7 @@ self.addEventListener('notificationclick', (e) => {
         const text = quickTextOf(e.notification.data, e.action)
         if (text) {
           try {
-            await replyEvent(room, event, text)
+            await replyEvent(room, event, text, who)
             return
           } catch {
             /* could not send: open the room, the person can answer there */
@@ -419,7 +431,7 @@ self.addEventListener('notificationclick', (e) => {
       }
       if (e.action === 'like' && room && event) {
         try {
-          await likeEvent(room, event)
+          await likeEvent(room, event, who)
           return // done without opening anything
         } catch {
           /* could not react: open the room so the person can */

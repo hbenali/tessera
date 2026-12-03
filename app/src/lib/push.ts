@@ -111,7 +111,31 @@ async function kvSet(key: string, value: unknown | null): Promise<void> {
   d.close()
 }
 
-export const storePushSession = (s: PushSession | null) => kvSet('session', s)
+async function kvGet<T>(key: string): Promise<T | null> {
+  const d = await db()
+  try {
+    return await new Promise<T | null>((resolve) => {
+      const get = d.transaction('kv').objectStore('kv').get(key)
+      get.onsuccess = () => resolve((get.result as T) ?? null)
+      get.onerror = () => resolve(null)
+    })
+  } finally {
+    d.close()
+  }
+}
+
+/**
+ * Give the worker an account's session (null takes it away). Each account keeps its own ("session:<user id>"), so a push
+ * is read and answered as the account it is for; "session" stays the last one stored, for a worker from before.
+ */
+export async function storePushSession(s: PushSession | null, userId = s?.userId) {
+  if (s) await kvSet('session', s)
+  else if (userId && (await kvGet<PushSession>('session'))?.userId === userId) await kvSet('session', null)
+  if (userId) await kvSet('session:' + userId, s)
+}
+
+/** This browser gets background notifications for this account (its pushes already notify, so nothing else should). */
+export const hasPushSession = async (userId: string): Promise<boolean> => !!(await kvGet('session:' + userId).catch(() => null))
 
 /** What the worker needs to keep a push quiet: a manual do-not-disturb end time and the recurring schedule. */
 export interface WorkerDnd {

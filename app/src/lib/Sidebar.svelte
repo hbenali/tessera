@@ -2,6 +2,7 @@
   import { t } from './i18n.svelte'
   import { clearShared } from './sharedfiles'
   import { chat } from './matrix.svelte'
+  import { accountLabel } from './accounts'
   import { shortTime, ui } from './ui.svelte'
   import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
@@ -178,7 +179,7 @@
 
 
   {#if ui.shared || ui.sharedFiles}
-    <div class="share" role="status"><b>{t('Share to…')}</b><span class="what">{(ui.shared ?? '').slice(0, 120)}{#if ui.sharedFiles}{ui.shared ? ' · ' : ''}{ui.sharedFiles === 1 ? t('{n} file', { n: 1 }) : t('{n} files', { n: ui.sharedFiles })}{/if}</span><span class="hint">{t('Pick a conversation below.')}</span><button class="btn ghost sm" onclick={() => { ui.shared = null; ui.sharedFiles = 0; clearShared(); try { sessionStorage.removeItem('tessera.share'); sessionStorage.removeItem('tessera.share.files') } catch { /* nothing */ } }}>{t('Cancel')}</button></div>
+    <div class="share" role="status"><b>{t('Share to…')}</b><span class="what">{(ui.shared ?? '').slice(0, 120)}{#if ui.sharedFiles}{ui.shared ? ' · ' : ''}{ui.sharedFiles === 1 ? t('{n} file', { n: 1 }) : t('{n} files', { n: ui.sharedFiles })}{/if}</span><span class="hint">{t('Pick a conversation below.')}</span>{#if chat.accounts.length > 1}<span class="from" role="group" aria-label={t('Share from')}>{#each chat.accounts as a (a.userId)}<button class="chip" class:on={a.userId === chat.userId} aria-pressed={a.userId === chat.userId} title={a.userId} onclick={() => void chat.switchTo(a.userId)}>{accountLabel(a, chat.accounts)}</button>{/each}</span>{/if}<button class="btn ghost sm" onclick={() => { ui.shared = null; ui.sharedFiles = 0; clearShared(); try { sessionStorage.removeItem('tessera.share'); sessionStorage.removeItem('tessera.share.files') } catch { /* nothing */ } }}>{t('Cancel')}</button></div>
   {/if}
   <nav class="list" aria-label={t('Rooms')} data-rows={L.rows}>
     {#each invites as r (r.id)}
@@ -211,7 +212,7 @@
     
     <div class="mewrap">
       <button class="me" title={t('Change your status')} onclick={() => (status = !status)} aria-expanded={status} aria-haspopup="menu">
-        <Avatar name={chat.me.name || chat.userId.replace('@', '')} size={28} round src={chat.me.avatar} presence={chat.myStatus} /><span>{chat.me.name || chat.userId}</span>{#if chat.dndActive}<span class="dnd" title={chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}><Icon name="moon" size={14} /><span class="sr">{chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}</span></span>{/if}
+        <Avatar name={chat.me.name || chat.userId.replace('@', '')} size={28} round src={chat.me.avatar} presence={chat.myStatus} /><span>{chat.me.name || chat.userId}</span>{#if chat.othersUnread}<span class="odot" title={t('Unread messages in your other accounts')}><span class="sr">{t('Unread messages in your other accounts')}</span></span>{/if}{#if chat.dndActive}<span class="dnd" title={chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}><Icon name="moon" size={14} /><span class="sr">{chat.manualDnd ? t('Do not disturb is on') : t('Quiet hours are on')}</span></span>{/if}
       </button>
       {#if status}
         <div class="menu up" role="menu">
@@ -231,7 +232,8 @@
           <div class="sep" role="separator"></div>
           <div class="grp" role="presentation" aria-hidden="true">{t("Accounts")}</div>
           {#each chat.accounts.filter((a) => a.userId !== chat.userId) as a (a.userId)}
-            <button role="menuitem" onclick={() => chat.switchTo(a.userId)}><Avatar name={a.name || a.userId} size={20} round />{t('Switch to {name}', { name: a.name || a.userId })}</button>
+            {@const o = chat.others[a.userId]}
+            <button role="menuitem" title={a.userId} onclick={() => { status = false; void chat.switchTo(a.userId) }}><Avatar name={a.name || a.userId} size={20} round /><span class="acct">{t('Switch to {name}', { name: accountLabel(a, chat.accounts) })}</span>{#if o?.count}<span class="acount" class:hi={o.highlights > 0} aria-label={t('{n} unread', { n: o.count })}>{o.more ? `${o.count}+` : o.count}</span>{/if}</button>
           {/each}
           <button role="menuitem" onclick={() => chat.addAccount()}><Icon name="plus" size={14} />{t("Add an account")}</button>
           <div class="sep" role="separator"></div>
@@ -294,6 +296,10 @@
   .badge { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--muted); color: var(--bg); font-size: 11px; font-weight: 700; text-align: center; line-height: 20px; } .badge.hl { background: var(--accent); color: var(--accent-ink); }
   .invite { display: flex; align-items: center; gap: 10px; padding: 8px; margin: 0 0 4px; border-radius: 10px; border: 1px dashed var(--accent); } .invite .meta { flex: 1; display: grid; min-width: 0; } .invite .meta span { color: var(--muted); font-size: 12px; } .invite .btn { padding: 5px 12px; }
   .muted .name, .muted .preview { opacity: .6; } .badge.quiet { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--muted); } .fav { color: var(--fav, #e8a317); } .fav :global(svg) { fill: currentColor; }
+  .acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acount { margin-left: auto; flex: none; min-width: 18px; padding: 0 6px; border-radius: 99px; background: var(--tile); color: var(--text); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; } .acount.hi { background: var(--accent); color: var(--accent-ink, #000); }
+  .odot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: 2px; }
+  .from { display: flex; flex-wrap: wrap; gap: 4px; } .from .chip { padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .from .chip.on { border-color: var(--accent); font-weight: 600; }
   .grp { display: block; margin: 8px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .dnd { margin-left: auto; display: inline-flex; color: var(--accent); flex: none; }  .menu .sep { border-top: 1px solid var(--line); margin: 4px 2px; } .menu button.dndnow { color: var(--muted); font-size: 12px; cursor: default; } .menu button.dndnow:hover { background: none; }
   .n { margin-left: auto; color: var(--muted); font-size: 12px; } .menu .n + :global(svg) { margin-left: 8px; }

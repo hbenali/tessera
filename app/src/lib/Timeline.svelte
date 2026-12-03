@@ -674,8 +674,8 @@
 <main class="main" style:--accent={roomAccent} style:--accent-ink={roomAccent ? '#ffffff' : undefined} style:--accent-text={roomAccent ? `color-mix(in srgb, ${roomAccent} 55%, var(--text))` : undefined} ondragover={(e) => e.preventDefault()} ondragenter={(e) => hasFiles(e) && dragDepth++} ondragleave={() => (dragDepth = Math.max(0, dragDepth - 1))} ondrop={drop}>
   {#if dragDepth > 0 && chat.active}<div class="dropzone" aria-hidden="true"><span><Icon name="clip" size={22} /> {t('Drop to attach')}</span></div>{/if}
   {#if !chat.active && chat.routeMissing}
-    <div class="empty"><Icon name="lock" size={40} /><h1>{t('You are not in this room')}</h1><p class="mono">{chat.routeMissing}</p>
-      <button class="btn" onclick={() => chat.joinRoom(chat.routeMissing!).catch((e) => (notice = String(e.message ?? e)))}>{t('Join room')}</button>
+    <div class="empty"><Icon name="lock" size={40} /><h1>{t('You are not in this room')}</h1><p class="mono">{chat.routeHint?.room === chat.routeMissing ? chat.routeHint.label : chat.routeMissing}</p>
+      <button class="btn" onclick={() => { notice = ''; chat.joinRoute().catch((e) => (notice = String(e.message ?? e))) }}>{t('Join room')}</button>
       {#if notice}<p class="err" role="alert">{notice}</p>{/if}
     </div>
   {:else if !chat.active}

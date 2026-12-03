@@ -24,15 +24,19 @@
   import { applyBadge, badgeCount } from './badge'
   import { pageTitle } from './pagetitle'
   import { isStandalone } from './installhelp'
+  import { dropLink } from './shortcuts'
+  import { parseMatrixTo } from './matrixuri'
+  import AccountPick from './AccountPick.svelte'
 
   let palette = $state(false)
-  const unread = $derived(chat.rooms.reduce((n, r) => n + (r.isSpace || r.invited ? 0 : r.unread), 0))
+  // The other saved accounts count too: they are watched in the background, and their unread messages wait as much as these.
+  const unread = $derived(chat.rooms.reduce((n, r) => n + (r.isSpace || r.invited ? 0 : r.unread), 0) + chat.othersUnread)
   $effect(() => {
     // The unread count stays first: the Tessera extension for eXo reads it from the start of the title.
     document.title = pageTitle(unread, chat.active?.name, isStandalone())
   })
   // The count on the installed app's icon (where the browser supports it): rooms that notify me, not muted ones.
-  const badge = $derived(badgeCount(chat.rooms))
+  const badge = $derived(badgeCount(chat.rooms) + chat.othersUnread)
   $effect(() => { void applyBadge(chat.ready ? badge : 0) })
   // A shortcut or link asked for a screen: show it once the app is ready.
   $effect(() => {
@@ -42,7 +46,7 @@
     else if (p.action === 'new') ui.open('room')
     else if (p.action === 'explore') ui.open('explore')
     else if (p.action === 'join') ui.open('join')
-    if (p.matrix) void chat.openMatrixLink(p.matrix)
+    if (p.matrix) { dropLink(); void chat.openMatrixLink(p.matrix, p.account) }
     // a view is applied by the list itself (Sidebar); leave it there until it has
     ui.pending = p.view ? { view: p.view } : null
   })
@@ -54,6 +58,15 @@
     lastRoom = r
     ui.media = false
   })
+  // A matrix.to link in a message, a topic or a preview opens here, in the right account, instead of on matrix.to.
+  // Ctrl, Shift or a middle click still opens it in a new tab, as with any link.
+  function linkClick(e: MouseEvent) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!a || !parseMatrixTo(a.href)) return
+    e.preventDefault()
+    void chat.openMatrixLink(a.href)
+  }
   function key(e: KeyboardEvent) {
     // Ctrl+Shift+F searches the open room; plain Ctrl+F stays the browser's own find.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f' && chat.activeRoom) {
@@ -71,6 +84,7 @@
 </script>
 
 <svelte:window onkeydown={key} />
+<svelte:document onclick={linkClick} />
 
 {#if chat.offline}<div class="offline" role="status">{t('You are offline. Messages you write wait here and are sent when you are back online.')}</div>{/if}
 {#if !chat.ready}<div class="syncbar" role="status" aria-label={t('Syncing')}></div>{/if}
@@ -89,6 +103,7 @@
 {#if ui.userCard}<UserCard />{/if}
 <CallPanel />
 {#if ui.viewer}<ImageViewer />{/if}
+{#if ui.linkChoice}<AccountPick />{/if}
 {#if ui.exportImage && chat.activeRoom}{#if ui.exportDialog}<ExportImage />{:else}<ExportBar />{/if}{/if}
 
 <style>

@@ -41,7 +41,8 @@
   {#await shellOnce()}
     <Skeleton />
   {:then { default: Shell }}
-    <Shell />
+    <!-- a switch to another account starts the shell afresh, so nothing the last one showed stays on screen -->
+    {#key mod?.chat.userId}<Shell />{/key}
   {:catch}
     <div class="boot" role="alert">{t('Tessera could not load.')} <button onclick={() => location.reload()}>{t('Reload')}</button></div>
   {/await}

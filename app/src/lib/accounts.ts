@@ -49,3 +49,13 @@ export function save(list: Account[], storage: Pick<Storage, 'setItem'> = localS
 
 /** "@ann:example.org" on "example.org" reads better as "ann" ; used when an account has no display name yet. */
 export const shortId = (userId: string): string => userId.replace(/^@/, '').split(':')[0]
+
+/**
+ * How to name an account where several are listed: its display name, or its short id. Two accounts can share a name or a
+ * short id (the same person on two servers, two people called Ann on one), so then the full id is added to tell them apart.
+ */
+export function accountLabel(a: Account, all: readonly Account[]): string {
+  const base = (x: Account) => x.name?.trim() || shortId(x.userId)
+  const mine = base(a)
+  return all.some((x) => x.userId !== a.userId && base(x) === mine) ? `${mine} (${a.userId})` : mine
+}

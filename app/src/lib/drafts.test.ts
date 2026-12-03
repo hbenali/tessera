@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearDrafts, getDraft, setDraft } from './drafts'
+import { allDrafts, clearDrafts, forgetDrafts, getDraft, setDraft, setDraftOwner } from './drafts'
 
 const store = new Map<string, string>()
 beforeEach(() => {
+  setDraftOwner('')
   clearDrafts()
   store.clear()
   ;(globalThis as { localStorage?: unknown }).localStorage = {
@@ -42,5 +43,31 @@ describe('drafts', () => {
     clearDrafts()
     expect(getDraft('!r')).toBe('')
     expect(store.has('tessera.drafts')).toBe(false)
+  })
+  it('keeps two accounts\' drafts in the same room apart, and forgets only the one that signs out', () => {
+    setDraftOwner('@ann:a.org')
+    setDraft('!r', 'from ann')
+    setDraft('!s', 'secret', false)
+    setDraftOwner('@bob:a.org')
+    expect(getDraft('!r')).toBe('')
+    expect(getDraft('!s')).toBe('')
+    setDraft('!r', 'from bob')
+    expect(allDrafts()).toEqual({ '!r': 'from bob' })
+    setDraftOwner('@ann:a.org')
+    expect(getDraft('!r')).toBe('from ann')
+    expect(allDrafts()).toEqual({ '!r': 'from ann', '!s': 'secret' })
+    forgetDrafts('@ann:a.org')
+    expect(allDrafts()).toEqual({})
+    setDraftOwner('@bob:a.org')
+    expect(getDraft('!r')).toBe('from bob')
+  })
+  it('gives drafts saved before accounts were told apart to the first account opened, and only to it', () => {
+    store.set('tessera.drafts', JSON.stringify({ '!old': 'kept' }))
+    setDraftOwner('@ann:a.org')
+    expect(getDraft('!old')).toBe('kept')
+    expect(JSON.parse(store.get('tessera.drafts')!)).toEqual({ '@ann:a.org !old': 'kept' })
+    setDraftOwner('@bob:a.org')
+    expect(getDraft('!old')).toBe('')
+    expect(allDrafts()).toEqual({})
   })
 })

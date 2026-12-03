@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readShortcut, withoutShortcut } from './shortcuts'
+import { dropLink, keepLink, keptLink, linkFromHash, readShortcut, withoutShortcut } from './shortcuts'
 
 describe('shortcuts', () => {
   it('reads known actions and views', () => {
@@ -14,5 +14,21 @@ describe('shortcuts', () => {
   })
   it('cleans the address and keeps the rest', () => {
     expect(withoutShortcut('https://t.example/?action=new&keep=1#/room/!a')).toBe('/?keep=1#/room/!a')
+  })
+})
+
+describe('links in the address', () => {
+  it('reads Tessera\'s address in the matrix.to shape as the link it stands for', () => {
+    expect(linkFromHash('#/#extensions:gnome.org')).toBe('https://matrix.to/#/#extensions:gnome.org')
+    expect(linkFromHash('#/room/!a:b.org')).toBeUndefined()
+    expect(linkFromHash('')).toBeUndefined()
+  })
+  it('keeps a link for the tab until it is opened', () => {
+    const m = new Map<string, string>()
+    const st = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+    keepLink('https://matrix.to/#/#a:b.org', st)
+    expect(keptLink(st)).toBe('https://matrix.to/#/#a:b.org')
+    dropLink(st)
+    expect(keptLink(st)).toBeUndefined()
   })
 })
