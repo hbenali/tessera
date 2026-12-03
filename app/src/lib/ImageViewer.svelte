@@ -1,7 +1,7 @@
 <script lang="ts">
   import { chat } from './matrix.svelte'
   import { ui } from './ui.svelte'
-  import { originalOf, thumb } from './media'
+  import { originalOf, originalUrl, originalUrlNow, thumb, thumbNow } from './media'
   import Icon from './Icon.svelte'
   import Thumb from './Thumb.svelte'
   import { t } from './i18n.svelte'
@@ -31,15 +31,21 @@
   $effect(() => {
     const m = cur
     if (!m?.imageMxc) return
-    scale = 1; x = 0; y = 0; src = undefined; preview = undefined; error = ''; blob = undefined
+    scale = 1; x = 0; y = 0; error = ''; blob = undefined
+    // What has already been fetched shows in the first frame: the full picture if it was opened before, else the
+    // thumbnail the chat drew, so opening or paging never flashes an empty black stage.
+    src = originalUrlNow(m.imageMxc)
+    preview = src ? undefined : (m.imageFile ? undefined : thumbNow(m.imageMxc, 320, 'scale'))
     let live = true
-    let made: string | undefined
-    thumb(m.imageMxc, 320, 'scale').then((u) => { if (live && !src) preview = u }, () => {})
-    originalOf(m.imageMxc, m.imageFile).then(
-      (b) => { if (!live) return; blob = b; made = URL.createObjectURL(b); src = made },
-      () => { if (live) error = t('This image could not be loaded.') },
-    )
-    return () => { live = false; if (made) URL.revokeObjectURL(made) }
+    if (!src && !preview && !m.imageFile) thumb(m.imageMxc, 320, 'scale').then((u) => { if (live && !src) preview = u }, () => {})
+    originalOf(m.imageMxc, m.imageFile).then((b) => { if (live) blob = b }, () => {})
+    if (!src) {
+      originalUrl(m.imageMxc, m.imageFile).then(
+        (u) => { if (live) src = u },
+        () => { if (live) error = t('This image could not be loaded.') },
+      )
+    }
+    return () => { live = false }
   })
   // The picture that was open can disappear (deleted); close rather than show nothing.
   $effect(() => { if (at < 0) close() })
@@ -100,7 +106,8 @@
   }
   function close() {
     ui.viewer = null
-    opener?.focus()
+    // The opener is often a picture in the chat: focusing it must not scroll the conversation under the closing viewer.
+    opener?.focus({ preventScroll: true })
   }
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') { e.preventDefault(); close() }
@@ -159,8 +166,8 @@
         <p class="err" role="alert">{error}</p>
       {:else if src || preview}
         <img src={src ?? preview} alt={cur.body} class:soft={!src} style="transform: translate({x}px, {y}px) scale({scale})" draggable="false" />
-        {#if !src}<span class="loading" role="status">{t("Loading…")}</span>{/if}
       {/if}
+      {#if !error && !src}<span class="loading" role="status">{t("Loading…")}</span>{/if}
     </div>
 
     {#if images.length > 1}

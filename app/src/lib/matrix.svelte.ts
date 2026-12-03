@@ -41,6 +41,9 @@ import { DEFAULT_REPLY, DEFAULT_SCHEDULE, inSchedule, parseAutoReply, parseSched
 
 const SESSION_KEY = 'tessera.session'
 
+/** A picture dimension from an event's info (anyone can send anything): a sane positive integer, or nothing. */
+const dim = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 100_000 ? Math.round(v) : undefined)
+
 /** Strip SDK noise ("MatrixError: [403] ... (url)") so people see the server's own message. */
 export const friendlyError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(/^\w*Error:\s*(\[\d+\]\s*)?/, '').replace(/\s*\(https?:[^)]*\)\s*$/, '') || t('Something went wrong')
@@ -70,6 +73,9 @@ export interface Msg {
   imageMxc?: string
   /** Set when the image is encrypted: how to decrypt it. */
   imageFile?: EncryptedFile
+  /** The picture's size as its message announces it (untrusted: only used to reserve its box while it loads). */
+  imageW?: number
+  imageH?: number
   /** An audio message or a voice recording. */
   /** A file (or video) to download: shown as a card. */
   attachment?: { mxc: string; file?: EncryptedFile; name: string; size?: number; mimetype?: string; caption?: string }
@@ -1013,6 +1019,8 @@ class Chat {
         reactors: reactors.get(id) ?? {},
         imageMxc,
         imageFile: imageMxc ? file : undefined,
+        imageW: imageMxc ? dim(content.info?.w) : undefined,
+        imageH: imageMxc ? dim(content.info?.h) : undefined,
         attachment,
         audio,
         poll: pollStart ? { start: pollStart, tally: tally(pollStart, pollVotes.get(id) ?? [], pollEnds.get(id), this.userId), creator: sender === this.userId } : undefined,

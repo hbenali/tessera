@@ -31,6 +31,44 @@ describe('shared media', () => {
     server?.stop()
   })
 
+  // Regression: a picture in the chat started as a 240x160 grey box, collapsed to nothing while the thumbnail decoded and
+  // then grew to its real size, and did it again every time its row was drawn anew, so the messages around it jumped.
+  it('draws a picture in the chat at its final size from the first frame, also when its row is drawn again', async () => {
+    const sample = () => page.evaluate(() => {
+      const seen = (window.__photoHeights = {})
+      const tick = () => {
+        for (const a of document.querySelectorAll('.rows article[data-id]')) {
+          const p = a.querySelector('button.open, .ph')
+          if (!p) continue
+          const h = Math.round(p.getBoundingClientRect().height)
+          ;(seen[a.dataset.id] ??= new Set()).add(h)
+        }
+        window.__photoRaf = requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    const read = () => page.evaluate(() => { cancelAnimationFrame(window.__photoRaf); return Object.fromEntries(Object.entries(window.__photoHeights).map(([k, v]) => [k, [...v]])) })
+    const settle = async () => { await page.locator('article').filter({ hasText: 'report.pdf' }).last().waitFor(); await page.waitForTimeout(1500) }
+    // A fresh page: nothing is cached, so this covers the very first load.
+    await page.reload()
+    await sample()
+    await rooms().getByRole('button', { name: /e2e room/ }).first().click()
+    await settle()
+    let h = await read()
+    assert.ok(Object.keys(h).length >= 3, 'the test needs pictures on the screen')
+    for (const [id, v] of Object.entries(h)) assert.equal(v.length, 1, `picture ${id} changed height while loading: ${v.join(' -> ')}`)
+    // To another room and back: every row is drawn anew, with the thumbnails already fetched.
+    await api(data.alice.token, 'POST', '/_matrix/client/v3/createRoom', { name: 'quiet room', preset: 'private_chat' })
+    await rooms().getByRole('button', { name: /quiet room/ }).first().click()
+    await page.getByRole('heading', { name: 'quiet room' }).waitFor()
+    await page.waitForFunction(() => !document.querySelector('.rows article button.open, .rows article .ph'))
+    await sample()
+    await rooms().getByRole('button', { name: /e2e room/ }).first().click()
+    await settle()
+    h = await read()
+    for (const [id, v] of Object.entries(h)) assert.equal(v.length, 1, `picture ${id} flickered when drawn again: ${v.join(' -> ')}`)
+  })
+
   it('lists the pictures of the room, newest first, grouped by month', async () => {
     await page.getByRole('button', { name: 'Shared media' }).click()
     await panel().waitFor()
@@ -53,6 +91,42 @@ describe('shared media', () => {
     assert.equal(await strip.locator('[aria-current=true]').count(), 1)
     await page.keyboard.press('Escape')
     await viewer.waitFor({ state: 'detached' })
+  })
+
+  // The viewer never opens on an empty black stage (it starts from the thumbnail the chat already drew), and a picture
+  // opened before is sharp at once without being fetched again.
+  it('opens a picture with the chat\'s thumbnail at once while the full one loads, and instantly the next time', async () => {
+    const viewer = page.getByRole('dialog', { name: 'Image viewer' })
+    const downloads = '**/media/download/**'
+    await page.reload()
+    await rooms().getByRole('button', { name: /e2e room/ }).first().click()
+    const pic = page.locator('.rows').getByRole('button', { name: /^Open image: third\.png/ })
+    await pic.waitFor({ timeout: 15_000 })
+    await page.route(downloads, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue() })
+    try {
+      await pic.click()
+      await viewer.waitFor()
+      // Something is on the stage from the start: the blurred thumbnail, with the loading note.
+      assert.equal(await viewer.locator('.stage img.soft').count(), 1, 'the thumbnail shows while the picture loads')
+      await viewer.getByRole('status').filter({ hasText: 'Loading…' }).waitFor({ timeout: 500 })
+      await viewer.locator('.stage img:not(.soft)').waitFor({ timeout: 20_000 })
+      assert.equal(await viewer.getByRole('status').filter({ hasText: 'Loading…' }).count(), 0)
+      await page.keyboard.press('Escape')
+      await viewer.waitFor({ state: 'detached' })
+      // Opened again: the picture is already here, so it is sharp in the first frame and nothing is fetched.
+      let fetched = 0
+      page.on('request', (r) => { if (r.url().includes('/media/download/')) fetched++ })
+      await pic.click()
+      await viewer.waitFor()
+      assert.equal(await viewer.locator('.stage img:not(.soft)').count(), 1, 'the full picture shows at once')
+      assert.equal(await viewer.getByRole('status').filter({ hasText: 'Loading…' }).count(), 0)
+      assert.equal(fetched, 0, 'the picture is not downloaded again')
+    } finally {
+      await page.unroute(downloads)
+      if (await viewer.count()) { await page.keyboard.press('Escape'); await viewer.waitFor({ state: 'detached' }) }
+    }
+    await page.getByRole('button', { name: 'Shared media' }).click()
+    await panel().waitFor()
   })
 
   it('lists files and links, and shows a message in the chat', async () => {
