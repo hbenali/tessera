@@ -16,6 +16,7 @@ export function currentSettings(): Settings {
     density: ui.density,
     textSize: ui.textSize,
     showMembership: ui.showMembership,
+    showMySeen: ui.showMySeen,
     language: i18n.lang,
     roomOrder: chat.roomOrder,
     list: { ...ui.list },
@@ -32,6 +33,7 @@ export function applySettings(s: Settings) {
   if (s.layout !== undefined) ui.setLayout(s.layout)
   if (s.density !== undefined || s.textSize !== undefined) ui.setLook({ density: s.density, textSize: s.textSize })
   if (s.showMembership !== undefined) { ui.setShowMembership(s.showMembership); chat.refreshMessages() }
+  if (s.showMySeen !== undefined) { ui.setShowMySeen(s.showMySeen); chat.refreshMessages() }
   if (s.language !== undefined) i18n.set(s.language)
   if (s.roomOrder !== undefined) chat.setRoomOrder(s.roomOrder)
   if (s.list !== undefined) ui.setList(s.list)

@@ -97,7 +97,13 @@ class Ui {
     this.showMembership = on
     try { localStorage.setItem('tessera.showMembership', on ? '1' : '0') } catch { /* private mode */ }
   }
-  modal = $state<null | 'settings' | 'new'>(null)
+  /** My own picture among the readers, at the message I have read up to (on this or another device). On by default. Per browser. */
+  showMySeen = $state(((): boolean => { try { return localStorage.getItem('tessera.showMySeen') !== '0' } catch { return true } })())
+  setShowMySeen(on: boolean) {
+    this.showMySeen = on
+    try { localStorage.setItem('tessera.showMySeen', on ? '1' : '0') } catch { /* private mode */ }
+  }
+  modal = $state<null | 'settings' | 'new' | 'saved'>(null)
   newTab = $state<'room' | 'dm' | 'join' | 'explore' | 'space'>('room')
   open(tab: 'room' | 'dm' | 'join' | 'explore' | 'space') {
     this.newTab = tab

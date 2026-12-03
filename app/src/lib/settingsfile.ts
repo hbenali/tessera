@@ -21,6 +21,7 @@ export interface Portable {
   density: 'comfortable' | 'compact'
   textSize: 'small' | 'normal' | 'large'
   showMembership: boolean
+  showMySeen: boolean
   language: (typeof LANGUAGE_IDS)[number]
   roomOrder: (typeof ROOM_ORDERS)[number]
   list: ListPrefs
@@ -41,6 +42,7 @@ const CHECK: { [K in keyof Portable]: (v: unknown) => Portable[K] | undefined } 
   density: oneOf(['comfortable', 'compact'] as const),
   textSize: oneOf(['small', 'normal', 'large'] as const),
   showMembership: flag,
+  showMySeen: flag,
   language: oneOf(LANGUAGE_IDS),
   roomOrder: oneOf(ROOM_ORDERS),
   list: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? parseListPrefs(v) : undefined),
@@ -52,7 +54,7 @@ const CHECK: { [K in keyof Portable]: (v: unknown) => Portable[K] | undefined } 
 export const SETTING_KEYS = Object.keys(CHECK) as (keyof Portable)[]
 
 export const LABELS: Record<keyof Portable, string> = {
-  theme: 'Theme', layout: 'Default room layout', density: 'Message density', textSize: 'Text size', showMembership: 'Joins, leaves and name changes',
+  theme: 'Theme', layout: 'Default room layout', density: 'Message density', textSize: 'Text size', showMembership: 'Joins, leaves and name changes', showMySeen: 'My own read position',
   language: 'Language', roomOrder: 'Room order', list: 'Room list display', listHidden: 'Room list hidden', sound: 'Message sound', soundStyle: 'Sound style', searchAdvanced: 'Advanced search',
 }
 

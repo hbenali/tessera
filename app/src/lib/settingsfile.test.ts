@@ -40,7 +40,7 @@ suite('sanitize', () => {
 
 suite('the file', () => {
   it('round-trips every setting', () => {
-    const all = { theme: 'ocean', layout: 'aligned', density: 'compact', textSize: 'small', showMembership: true, language: 'de', roomOrder: 'unread', list: { ...DEFAULTS, width: 400, rail: true }, listHidden: true, sound: false, soundStyle: 'blip', searchAdvanced: true } as const
+    const all = { theme: 'ocean', layout: 'aligned', density: 'compact', textSize: 'small', showMembership: true, showMySeen: false, language: 'de', roomOrder: 'unread', list: { ...DEFAULTS, width: 400, rail: true }, listHidden: true, sound: false, soundStyle: 'blip', searchAdvanced: true } as const
     expect(Object.keys(all).sort()).toEqual([...SETTING_KEYS].sort())
     const r = parseSettingsFile(serialize(all, new Date('2026-11-10T12:00:00Z'), 'Tessera 1.2.0'))
     expect(r).toMatchObject({ ok: true, ignored: [], newer: false })

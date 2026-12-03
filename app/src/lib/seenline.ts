@@ -15,7 +15,8 @@ export function seenLine(messages: Pick<Msg, 'id' | 'mine' | 'state' | 'seenBy'>
     // Readers sit on the message where they stopped, which may be mine or a later one.
     const from = messages.indexOf(last)
     const who = new Map<string, { name: string; ts?: number }>()
-    for (const m of messages.slice(from)) for (const r of m.seenBy ?? []) if (!who.has(r.id)) who.set(r.id, r)
+    // My own read position (an option) sits among the readers but says nothing about who saw my message.
+    for (const m of messages.slice(from)) for (const r of m.seenBy ?? []) if (!r.me && !who.has(r.id)) who.set(r.id, r)
     const list = [...who.values()].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
     if (!list.length) return { state: 'seen', text: 'Seen' }
     const names = list.slice(0, 2).map((r) => r.name)

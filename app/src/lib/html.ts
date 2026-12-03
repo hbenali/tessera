@@ -2,7 +2,8 @@
 // HTML pasted from a document, a web page or an email. No DOM needed, so it runs (and is tested) anywhere. Pure.
 //
 // Everything that is not on the allow-list is dropped without notice: scripts, styles, colours, fonts, embedded frames,
-// forms, images inside the text, titles. Only the structure a chat message can show stays.
+// forms, images inside the text, titles. Only the structure a chat message can show stays. A spoiler (a span with
+// data-mx-spoiler) is kept, hidden until it is pressed; any other span is dropped and its text kept.
 
 type Tok = { t: 'text'; v: string } | { t: 'open'; tag: string; attrs: Record<string, string>; self: boolean } | { t: 'close'; tag: string }
 
@@ -67,11 +68,26 @@ export function sanitizeHtml(html: string, wrap = true): string {
     if (k.t === 'text') { out += esc(decode(k.v)); continue }
     const tag = ALIAS[k.tag] ?? k.tag
     if (k.t === 'open' && DROP.has(k.tag)) { if (!k.self) { skip = 1; skipTag = k.tag } continue }
+    // Every span is tracked, so the end of a plain span inside a spoiler cannot end the spoiler early and show the rest.
+    if (tag === 'span') {
+      if (k.t === 'close') {
+        const i = Math.max(stack.lastIndexOf('span'), stack.lastIndexOf('#span'))
+        if (i < 0) continue
+        while (stack.length > i) { const top = stack.pop()!; if (top !== '#span') out += `</${top}>` }
+      } else if (!k.self) {
+        if ('data-mx-spoiler' in k.attrs) {
+          const why = decode(k.attrs['data-mx-spoiler']).replace(/\s+/g, ' ').trim().slice(0, 100)
+          out += `<span class="spoiler" role="button" tabindex="0" aria-expanded="false"${why ? ` data-reason="${esc(why)}"` : ''}>`
+          stack.push('span')
+        } else stack.push('#span')
+      }
+      continue
+    }
     if (!KEEP.has(tag)) continue
     if (k.t === 'close') {
       const i = stack.lastIndexOf(tag)
       if (i < 0) continue
-      while (stack.length > i) out += `</${stack.pop()}>`
+      while (stack.length > i) { const top = stack.pop()!; if (top !== '#span') out += `</${top}>` }
       continue
     }
     let attr = ''
@@ -86,7 +102,7 @@ export function sanitizeHtml(html: string, wrap = true): string {
     if (!k.self) stack.push(tag)
     else out += `</${tag}>`
   }
-  while (stack.length) out += `</${stack.pop()}>`
+  while (stack.length) { const top = stack.pop()!; if (top !== '#span') out += `</${top}>` }
   // Wide tables and code scroll sideways, and can be reached with the keyboard.
   if (!wrap) return out
   return out.replace(/<table>/g, '<div class="tablewrap" tabindex="0" role="region" aria-label="Table"><table>').replace(/<\/table>/g, '</table></div>').replace(/<pre>/g, '<pre tabindex="0">')

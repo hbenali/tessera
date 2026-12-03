@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasStructure, htmlToMarkdown, looksLikeCode, sanitizeHtml } from './html'
-import { render } from './markdown'
+import { render, spoilerContent } from './markdown'
 
 describe('sanitizeHtml', () => {
   it('drops scripts, styles, frames, forms and event handlers', () => {
@@ -29,6 +29,38 @@ describe('sanitizeHtml', () => {
   it('keeps table spans only as small numbers', () => {
     expect(sanitizeHtml('<table><tr><td colspan="2" onclick="x">a</td><td colspan="999">b</td></tr></table>')).toContain('<td colspan="2">a</td><td>b</td>')
   })
+})
+
+describe('spoilers', () => {
+  it('keeps a spoiler as a hidden, pressable span, with its reason', () => {
+    expect(sanitizeHtml('a <span data-mx-spoiler>secret</span> b')).toBe('a <span class="spoiler" role="button" tabindex="0" aria-expanded="false">secret</span> b')
+    expect(sanitizeHtml('<span data-mx-spoiler="ends &quot;badly&quot;">x</span>')).toBe('<span class="spoiler" role="button" tabindex="0" aria-expanded="false" data-reason="ends &quot;badly&quot;">x</span>')
+  })
+  it('drops any other span and its attributes but keeps the text', () => {
+    expect(sanitizeHtml('<span style="color:red" onclick="x()">hi</span>')).toBe('hi')
+  })
+  it('the end of a plain span inside a spoiler does not end the spoiler early', () => {
+    expect(sanitizeHtml('<span data-mx-spoiler><span>a</span> still hidden</span> shown')).toBe('<span class="spoiler" role="button" tabindex="0" aria-expanded="false">a still hidden</span> shown')
+  })
+  it('an unclosed spoiler is closed, and a stray end tag changes nothing', () => {
+    expect(sanitizeHtml('<span data-mx-spoiler>x')).toBe('<span class="spoiler" role="button" tabindex="0" aria-expanded="false">x</span>')
+    expect(sanitizeHtml('a</span>b')).toBe('ab')
+  })
+  it('a long reason is cut, and it cannot break out of its attribute', () => {
+    const out = sanitizeHtml(`<span data-mx-spoiler='${'"><script>'.repeat(30)}'>x</span>`)
+    expect(out).not.toMatch(/<script/)
+    expect(/data-reason="([^"]*)"/.exec(out)![1].length).toBeLessThanOrEqual(100 * 6)
+  })
+})
+
+describe('spoilerContent', () => {
+  it('hides the text, with its formatting, and keeps it out of the plain body', () => {
+    const c = spoilerContent('the **butler** did it')
+    expect(c.body).toBe('[Spoiler]')
+    expect(c.formatted_body).toBe('<span data-mx-spoiler>the <strong>butler</strong> did it</span>')
+    expect(sanitizeHtml(c.formatted_body as string)).toBe('<span class="spoiler" role="button" tabindex="0" aria-expanded="false">the <strong>butler</strong> did it</span>')
+  })
+  it('escapes what is typed', () => expect(spoilerContent('<img src=x onerror=alert(1)>').formatted_body).toBe('<span data-mx-spoiler>&lt;img src=x onerror=alert(1)&gt;</span>'))
 })
 
 describe('htmlToMarkdown', () => {

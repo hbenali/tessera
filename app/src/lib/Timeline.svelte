@@ -23,6 +23,7 @@
   import { dayLabel, ui } from './ui.svelte'
   import Avatar from './Avatar.svelte'
   import Photo from './Photo.svelte'
+  import VideoPlayer from './VideoPlayer.svelte'
   import { highlight } from './highlight'
   import { fromComposer, mentionRanges, plainMentions, toComposer, type Picked } from './mentions'
   import { getDraft, setDraft } from './drafts'
@@ -30,6 +31,7 @@
   import Icon from './Icon.svelte'
   import { seenLine } from './seenline'
   import EmojiPicker from './EmojiPicker.svelte'
+  import { spoilers } from './spoiler'
   // A small pop-in for a delivery tick or a reader's avatar as it appears. It is a one-shot intro, not a CSS animation:
   // a CSS animation is replayed whenever the row's style is recomputed, and hovering a row does that (its
   // content-visibility changes), so the newest message's tick and seen-by avatars popped again on every hover.
@@ -322,6 +324,10 @@
           if (!arg) return putBack(t('Say what you are doing: /me waves'))
           await chat.send(arg, replyTo?.id, 'm.emote').catch(() => {})
           replyTo = null
+        } else if (name === 'spoiler') {
+          if (!arg) return putBack(t('Write the hidden text after it: /spoiler the butler did it'))
+          await chat.sendSpoiler(arg, replyTo?.id).catch(() => {})
+          replyTo = null
         } else if (name === 'shrug') {
           await chat.send(shrug(arg), replyTo?.id).catch(() => {})
           replyTo = null
@@ -422,7 +428,7 @@
     else if (e.key === 'Escape') { replyTo = editing = null }
     else if (e.key === 'ArrowUp' && !text) {
       const mine = [...chat.messages].reverse().find((m) => m.mine && !m.pending)
-      if (mine) { editing = mine; setComposer(mine.body) }
+      if (mine && editable(mine)) { editing = mine; setComposer(mine.body) }
     } else {
       chat.setTyping(true)
       clearTimeout(typingTimer)
@@ -430,6 +436,8 @@
     }
   }
   // A mention pill (or a name) opens that person's card. Delegated from the message text so pills made by {@html} work.
+  // A spoiler's text is not in its plain body (only "[Spoiler]" is), so editing it from the body would lose it.
+  const editable = (m: Msg) => m.mine && !m.undecryptable && !m.html?.includes('class="spoiler"')
   function pills(node: HTMLElement) {
     const open = (el: HTMLElement) => {
       const id = el.dataset.user
@@ -691,23 +699,27 @@
             {#if !cont}<!-- a mouse shortcut: the sender's name beside it is the accessible way to open the same card --><button class="avbtn" onclick={(e) => card(m.sender, e)} tabindex="-1" aria-hidden="true"><Avatar name={m.senderName} size={36} round src={m.senderAvatar} presence={m.mine ? undefined : chat.presenceOf(m.sender)} /></button>{:else}<time>{fmt(m.ts)}</time>{/if}
           </div>
           <div class="body">
-            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}</div>{/if}
+            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}</div>{:else if m.pinned || chat.isSaved(m.id)}<div class="marks">{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}</div>{/if}
             {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title={t("Go to the replied message")}><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? t('earlier message'), chat.nameOf)}</button>{/if}
-            {#if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} w={m.imageW} h={m.imageH} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
+            {#if m.video}<VideoPlayer v={m.video} name={m.attachment?.name ?? m.body} sender={m.senderName} ts={m.ts} blurhash={m.blurhash} />{#if m.attachment?.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} w={m.imageW} h={m.imageH} blurhash={m.blurhash} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills use:spoilers={m.id}>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
             {#if m.body && !m.attachment && !m.imageMxc && !m.audio && !m.poll && !m.location && !m.undecryptable}<LinkPreview body={m.body} encrypted={!!chat.active?.encrypted} />{/if}
             {#if m.threadReplies}<button class="thread-link" onclick={() => chat.openThread(m.id)}><Icon name="thread" size={13} /> {m.threadReplies === 1 ? t('{n} reply', { n: m.threadReplies }) : t('{n} replies', { n: m.threadReplies })}</button>{/if}
             {#if m.seenBy?.length}
               {@const who = m.seenBy}
-              {@const names = who.map((s) => s.name).join(', ')}
+              {@const others = who.filter((s) => !s.me)}
+              {@const self = who.find((s) => s.me)}
+              {@const names = others.map((s) => s.name).join(', ')}
+              {@const label = others.length ? (self ? t("Seen by {names}. Read up to here by you ({name})", { names, name: self.name }) : t("Seen by {names}", { names })) : t("Read up to here by you ({name})", { name: self?.name ?? '' })}
               {@const dm = !!chat.active?.isDM}
-              <div class="seen" title={t("Seen by {names}", { names })}>
-                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("Seen by {names}. Show who and when", { names })} onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
-                  <span class="stack">{#each who.slice(0, 4) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}</span>
-                  {#if dm && who[0].ts}<span class="when">{t("Seen {time}", { time: fmt(who[0].ts) })}</span>{:else if who.length > 4}<span class="when">+{who.length - 4}</span>{:else if dm}<span class="when">{t("Seen")}</span>{/if}
+              {@const room = self ? 3 : 4}
+              <div class="seen" title={label}>
+                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("{what}. Show who and when", { what: label })} onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
+                  <span class="stack">{#each others.slice(0, room) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}{#if self}<span class="sa me" in:pop><Avatar name={self.name} size={16} round src={self.avatar} /></span>{/if}</span>
+                  {#if dm && others[0]?.ts}<span class="when">{t("Seen {time}", { time: fmt(others[0].ts) })}</span>{:else if others.length > room}<span class="when">+{others.length - room}</span>{:else if dm && others.length}<span class="when">{t("Seen")}</span>{/if}
                 </button>
                 {#if seenFor === m.id}
                   <ul class="seen-list" class:up={seenUp} aria-label={t("Seen by")}>
-                    {#each who as s (s.id)}<li><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
+                    {#each who as s (s.id)}<li class:me={s.me}><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.me ? t("You (read up to here)") : s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
                   </ul>
                 {/if}
               </div>
@@ -731,7 +743,7 @@
             {#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(m.id)} aria-label={m.pinned ? t('Unpin message') : t('Pin message')} aria-pressed={m.pinned}><Icon name="pin" size={16} /></button>{/if}
             <button class="icon-btn" onclick={() => copyLink(m)} aria-label={t("Copy link to message")}><Icon name="link" size={16} /></button>
             <button class="icon-btn" onclick={() => chat.openThread(m.id)} aria-label={t("Reply in thread")}><Icon name="thread" size={16} /></button>
-            {#if m.mine && !m.undecryptable}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(m.body) }} aria-label={t("Edit")}><Icon name="edit" size={16} /></button>{/if}
+            {#if editable(m)}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(m.body) }} aria-label={t("Edit")}><Icon name="edit" size={16} /></button>{/if}
             {#if m.mine}<button class="icon-btn" class:on={delArm === m.id} onclick={() => armDelete(m.id)} onblur={() => { if (delArm === m.id) delArm = null }} aria-label={delArm === m.id ? t('Press again to delete this message') : t('Delete message')} title={delArm === m.id ? t('Press again to delete this message') : t('Delete message')}><Icon name="trash" size={16} /></button>{/if}
             <MessageMore {m} />
           </div>
@@ -835,6 +847,14 @@
   .text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; } .text.utd { color: var(--muted); font-style: italic; } .edited { color: var(--muted); font-size: 11px; }
   .emote { font-style: italic; } .who-emote { font-weight: 600; margin-right: .35em; }
   .who { padding: 0; font: inherit; color: inherit; border-radius: 4px; } .who:hover b { text-decoration: underline; } .avbtn { padding: 0; border-radius: 50%; display: block; }
+  /* A spoiler is a solid block until pressed; its reason, if any, is written on it. */
+  .text :global(.spoiler) { border-radius: 4px; cursor: pointer; transition: background-color .15s, color .15s; }
+  .text :global(.spoiler:not(.shown)) { background: var(--muted); color: transparent; user-select: none; }
+  .text :global(.spoiler:not(.shown) *) { visibility: hidden; }
+  .text :global(.spoiler:not(.shown)[data-reason])::before { content: attr(data-reason); color: var(--bg); font-size: .85em; padding: 0 4px; }
+  .text :global(.spoiler.shown) { background: color-mix(in srgb, var(--muted) 18%, transparent); cursor: auto; }
+  .text :global(.spoiler:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { .text :global(.spoiler) { transition: none; } }
   .text :global(.mention) { padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: color-mix(in srgb, var(--accent) 55%, var(--text)); font-weight: 600; white-space: nowrap; }
   .text :global(.mention i) { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bg) 70%, transparent); }
   .text :global(.mention) { cursor: pointer; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -854,9 +874,13 @@
   .pin-count { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; padding: 2px 10px; cursor: pointer; }
   .pinlist { position: absolute; z-index: 6; top: 100%; left: 12px; right: 12px; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); } .pinlist li { display: flex; align-items: center; gap: 4px; } .pinlist li > button:first-child { flex: 1; min-width: 0; display: flex; gap: 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 7px; cursor: pointer; } .pinlist li > button:first-child:hover { background: var(--tile); } .pinlist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .pinned { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
+  /* A message that follows another from the same sender has no name line: its pinned and saved marks get a line of their own. */
+  .marks { display: flex; gap: 8px; line-height: 16px; }
   .seen { position: relative; display: flex; justify-content: flex-end; margin-top: 3px; padding-right: 4px; font-size: 11px; color: var(--muted); }
   .seen-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 999px; color: inherit; } .seen-btn:hover { background: var(--tile); }
-  .stack { display: inline-flex; } .stack .sa { display: inline-flex; margin-left: -5px; } .stack .sa:first-child { margin-left: 0; } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
+  .stack { display: inline-flex; } .stack .sa { display: inline-flex; margin-left: -5px; } .stack .sa:first-child { margin-left: 0; }
+  /* My own read position: set a little apart and dimmed, so it is not read as someone else. */
+  .stack .sa.me { margin-left: 4px; } .stack .sa.me:first-child { margin-left: 0; } .stack .sa.me :global(.wrap) { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--muted); } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
   .seen-list { position: absolute; z-index: 9; right: 0; top: calc(100% + 4px); min-width: 200px; max-height: 240px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; color: var(--text); }
   .seen-list.up { top: auto; bottom: calc(100% + 4px); }
   .seen-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; } .seen-list .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .seen-list time { color: var(--muted); font-size: 11px; }

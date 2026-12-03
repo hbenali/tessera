@@ -8,6 +8,7 @@ export interface Command {
 export const COMMANDS: { name: string; usage: string; help: string }[] = [
   { name: 'invite', usage: '/invite @person', get help() { return t('Invite someone to this room, by Matrix id, short name or display name') } },
   { name: 'me', usage: '/me text', get help() { return t('Say something about yourself in the third person') } },
+  { name: 'spoiler', usage: '/spoiler text', get help() { return t('Send a message hidden until it is pressed') } },
   { name: 'shrug', usage: '/shrug [text]', get help() { return t('Add ¯\\_(ツ)_/¯ to a message') } },
 ]
 

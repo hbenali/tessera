@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { api, app, launch, seed, signIn, upload } from './lib.mjs'
+import { api, app, launch, seed, send, signIn, upload } from './lib.mjs'
 
 const here = new URL('.', import.meta.url).pathname
 
@@ -62,6 +62,31 @@ describe('presence, delivery and typing', () => {
       await a.page.waitForTimeout(30)
       assert.deepEqual((await running()).filter((s) => !/transition/.test(s)), [], 'leaving the message started an animation')
     }
+  })
+
+  it('shows my own picture where I have read up to, and the setting turns it off', async () => {
+    await send(data.bob, data.room, { msgtype: 'm.text', body: 'please read this one' })
+    const row = a.page.locator('article').filter({ hasText: 'please read this one' }).last()
+    await row.waitFor({ timeout: 15_000 })
+    const mine = row.locator('.seen .sa.me')
+    await mine.waitFor({ timeout: 20_000 }) // the room is open, so the new message is read at once
+    // ...and the sender sees it as seen without my opening the room again.
+    await b.page.locator('article').filter({ hasText: 'please read this one' }).last().locator('.tick.st-seen').waitFor({ timeout: 15_000 })
+    assert.match(await row.locator('.seen').getAttribute('title'), /Read up to here by you/)
+    // It is not taken for someone else having seen my message: the line by the message box ignores it.
+    assert.doesNotMatch(await a.page.locator('main').innerText(), new RegExp(`Seen by ${data.alice.name}`))
+    const toggle = async () => {
+      await a.page.getByRole('button', { name: 'Settings', exact: true }).click()
+      const d = a.page.getByRole('dialog', { name: 'Settings' })
+      await d.getByRole('tab', { name: 'Appearance' }).click()
+      await d.getByRole('checkbox', { name: 'Show where I have read up to, with my own picture' }).click()
+      await d.getByRole('button', { name: 'Close', exact: true }).first().click()
+    }
+    await toggle()
+    await mine.waitFor({ state: 'detached', timeout: 5000 })
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('tessera.showMySeen')), '0')
+    await toggle()
+    await mine.waitFor({ timeout: 5000 })
   })
 
   it('shows who is online, and updates when they go away or invisible', async () => {

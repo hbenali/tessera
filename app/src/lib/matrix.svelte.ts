@@ -4,7 +4,10 @@ import { describe as describePreview, isPreviewable, previewLine, sortRooms, str
 import { inviteTarget } from './commands'
 import { safeFileName } from './files'
 import { mentionPills, mentionsUser, plainMentions, type MentionPill } from './mentions'
-import { foreignHtml, plainMarkdown, richContent } from './markdown'
+import { foreignHtml, plainMarkdown, richContent, spoilerContent } from './markdown'
+import { blurhashSize } from './blurhash'
+import { imageInfo, videoInfo } from './mediainfo'
+import { parseSaved, SAVED_TYPE, toggleSaved, type Saved } from './saved'
 import { toggled } from './pins'
 import type { Device } from './devices'
 import { keywordActions, keywordRuleId, normalizeKeyword, readKeywords } from './keywords'
@@ -84,6 +87,10 @@ export interface Msg {
   /** The picture's size as its message announces it (untrusted: only used to reserve its box while it loads). */
   imageW?: number
   imageH?: number
+  /** A blurred preview of the picture or video (blurhash), already checked. */
+  blurhash?: string
+  /** A video, played in the chat; `attachment` still describes it as a file (shared media, export, download). */
+  video?: { mxc: string; file?: EncryptedFile; w?: number; h?: number; duration?: number; mimetype?: string; size?: number; thumbMxc?: string; thumbFile?: EncryptedFile }
   /** An audio message or a voice recording. */
   /** A file (or video) to download: shown as a card. */
   attachment?: { mxc: string; file?: EncryptedFile; name: string; size?: number; mimetype?: string; caption?: string }
@@ -94,7 +101,7 @@ export interface Msg {
   mentionsMe: boolean
   pinned: boolean
   /** People whose read position is at this message, most recent first. */
-  seenBy?: { id: string; name: string; avatar?: string; ts?: number }[]
+  seenBy?: { id: string; name: string; avatar?: string; ts?: number; me?: boolean }[]
   /** Delivery of my own messages: sending, failed, sent to the server, or read by someone. */
   state?: 'sending' | 'failed' | 'sent' | 'seen'
   senderAvatar?: string
@@ -378,7 +385,10 @@ class Chat {
         this.maybeNotify(ev)
         this.maybeAutoReply(ev)
       }
+      if (!toStart && data?.liveEvent && _room?.roomId === this.activeRoom && ev.getSender() !== this.userId) this.readOpenRoomSoon()
     })
+    // A message that arrives in the room I am looking at is read: say so (once the tab is visible, and in a burst only once).
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.readOpenRoomSoon() })
     client.on(sdk.RoomEvent.Receipt, () => { this.refreshRooms(); this.scheduleRefresh() })
     client.on(sdk.ThreadEvent.Update as never, (() => this.scheduleRefresh()) as never)
     client.on(sdk.ThreadEvent.NewReply as never, (() => this.scheduleRefresh()) as never)
@@ -392,6 +402,7 @@ class Chat {
       if (ev.getType() === Chat.SCHEDULE) this.loadSchedule()
       if (ev.getType() === Chat.AUTO_REPLY) this.loadAutoReply()
       if (ev.getType() === Chat.QUICK) this.loadQuickReplies()
+      if (ev.getType() === SAVED_TYPE) this.loadSaved()
     })
     client.on(sdk.RoomEvent.Tags, () => this.refreshRooms())
     client.on(sdk.RoomEvent.AccountData, (ev) => { if (/marked_unread$/.test(ev.getType()) || ev.getType() === ROOM_THEME) this.refreshRooms() })
@@ -410,6 +421,7 @@ class Chat {
     this.loadSchedule()
     this.loadAutoReply()
     this.loadQuickReplies()
+    this.loadSaved()
     setInterval(() => this.clock++, 30_000)
   }
 
@@ -880,6 +892,18 @@ class Chat {
     await this.client!.setAccountData(Chat.QUIET as never, { rooms } as never)
   }
 
+  private readTimer: ReturnType<typeof setTimeout> | undefined
+  /** Mark the open room read a moment from now, if the tab is visible: new messages there are being looked at. */
+  private readOpenRoomSoon() {
+    clearTimeout(this.readTimer)
+    this.readTimer = setTimeout(() => {
+      const room = this.activeRoom ? this.client?.getRoom(this.activeRoom) : null
+      if (!room || document.visibilityState !== 'visible') return
+      const last = room.getLiveTimeline().getEvents().findLast((e) => !e.status && e.getId())
+      if (last && room.getEventReadUpTo(this.userId) !== last.getId()) void this.sendRead(room.roomId, last)
+    }, 600)
+  }
+
   /**
    * Mark a room read up to an event. A quiet room uses a private receipt (m.read.private): the server still counts
    * the room as read for me and my other devices, but no one else sees "seen". The fully-read marker is private anyway.
@@ -1007,6 +1031,22 @@ class Chat {
             }
           : undefined
       const replyTo = relationOf(ev)?.['m.in_reply_to']?.event_id as string | undefined
+      const info = content.info && typeof content.info === 'object' ? content.info : {}
+      const video: Msg['video'] =
+        content.msgtype === 'm.video' && mediaMxc
+          ? {
+              mxc: mediaMxc,
+              file,
+              w: dim(info.w),
+              h: dim(info.h),
+              duration: Number.isFinite(info.duration) && info.duration > 0 ? info.duration : undefined,
+              mimetype: typeof info.mimetype === 'string' ? info.mimetype : undefined,
+              size: Number.isFinite(info.size) ? info.size : undefined,
+              thumbMxc: typeof info.thumbnail_url === 'string' && info.thumbnail_url.startsWith('mxc://') ? info.thumbnail_url : undefined,
+              thumbFile: isEncryptedFile(info.thumbnail_file) ? info.thumbnail_file : undefined,
+            }
+          : undefined
+      const hash = imageMxc || video ? info['xyz.amorgan.blurhash'] ?? info.blurhash : undefined
       out.push({
         id,
         sender,
@@ -1032,6 +1072,8 @@ class Chat {
         imageFile: imageMxc ? file : undefined,
         imageW: imageMxc ? dim(content.info?.w) : undefined,
         imageH: imageMxc ? dim(content.info?.h) : undefined,
+        blurhash: blurhashSize(hash) ? (hash as string) : undefined,
+        video,
         attachment,
         audio,
         poll: pollStart ? { start: pollStart, tally: tally(pollStart, pollVotes.get(id) ?? [], pollEnds.get(id), this.userId), creator: sender === this.userId } : undefined,
@@ -1054,15 +1096,20 @@ class Chat {
       .filter((m) => m.userId !== this.userId)
       .map((m) => ({ m, at: pos.get(room.getEventReadUpTo(m.userId) ?? '') ?? -1, ts: room.getReadReceiptForUserId(m.userId)?.data?.ts }))
       .filter((r) => r.at >= 0)
+    // Where I have read up to (an option, on by default): it shows where I stopped, on this device or another one. It is
+    // not counted as someone else having seen my messages.
+    const me = ui.showMySeen ? room.getMember(this.userId) : null
+    const mine = me ? { m: me, at: pos.get(room.getEventReadUpTo(this.userId) ?? '') ?? -1, ts: room.getReadReceiptForUserId(this.userId)?.data?.ts } : null
     // Each reader is shown once, on the last shown message at or before their position: that is where they stopped.
     const at = out.map((m) => pos.get(m.id) ?? -1)
-    for (const r of readers) {
+    for (const r of mine && mine.at >= 0 ? [...readers, mine] : readers) {
       let i = out.length - 1
       while (i >= 0 && !(at[i] >= 0 && at[i] <= r.at)) i--
       if (i < 0 || out[i].sender === r.m.userId) continue // sending a message already says you saw it
-      ;(out[i].seenBy ??= []).push({ id: r.m.userId, name: r.m.name, avatar: r.m.getMxcAvatarUrl() ?? undefined, ts: r.ts })
+      ;(out[i].seenBy ??= []).push({ id: r.m.userId, name: r.m.name, avatar: r.m.getMxcAvatarUrl() ?? undefined, ts: r.ts, me: r.m.userId === this.userId || undefined })
     }
-    for (const m of out) m.seenBy?.sort((x, y) => (y.ts ?? 0) - (x.ts ?? 0))
+    // Newest reader first; my own picture always last, so it never stands for someone else having seen a message.
+    for (const m of out) m.seenBy?.sort((x, y) => Number(!!x.me) - Number(!!y.me) || (y.ts ?? 0) - (x.ts ?? 0))
     // My message is "seen" once anyone has read at or after it: a receipt on a later event covers the earlier ones.
     const furthest = Math.max(-1, ...readers.map((r) => r.at))
     out.forEach((m) => {
@@ -1313,6 +1360,67 @@ class Chat {
     this.scheduleRefresh()
   }
 
+  /** Saved messages, newest first: ids only (see saved.ts), synced between devices through account data. */
+  saved = $state<Saved[]>([])
+  private loadSaved() {
+    this.saved = parseSaved(this.client?.getAccountData(SAVED_TYPE as never)?.getContent())
+  }
+  isSaved = (id: string) => this.saved.some((s) => s.event === id)
+
+  /** Save or unsave a message of the open room. The list changes at once and goes back if the server refuses. */
+  async setSaved(id: string, on: boolean) {
+    const room = this.activeRoom
+    if (!room || !id.startsWith('$')) return
+    const before = this.saved
+    this.saved = toggleSaved(before, room, id, on)
+    try {
+      await this.client!.setAccountData(SAVED_TYPE as never, { items: $state.snapshot(this.saved) } as never)
+    } catch (e) {
+      this.saved = before
+      throw e
+    }
+  }
+
+  /** Remove a saved message from the list, whatever room it is in. */
+  async unsave(event: string) {
+    const before = this.saved
+    this.saved = before.filter((s) => s.event !== event)
+    try { await this.client!.setAccountData(SAVED_TYPE as never, { items: $state.snapshot(this.saved) } as never) } catch (e) { this.saved = before; throw e }
+  }
+
+  /**
+   * What the saved messages say, for the list: from the loaded timeline, else fetched and decrypted on this device (the
+   * text is never stored with the list). A message that is gone or that this device cannot read says so.
+   */
+  async savedDetails(items: readonly Saved[]): Promise<{ room: string; event: string; at: number; roomName: string; sender: string; ts: number; text: string; kind: 'text' | 'image' | 'video' | 'file' | 'audio' | 'other' | 'missing' | 'locked' }[]> {
+    const c = this.client
+    if (!c) return []
+    const one = async (s: Saved) => {
+      const room = c.getRoom(s.room)
+      const base = { ...s, roomName: room?.name ?? s.room, sender: '', ts: 0, text: '' }
+      let ev = room?.findEventById(s.event) ?? null
+      if (!ev) {
+        try {
+          ev = new sdk.MatrixEvent(await c.fetchRoomEvent(s.room, s.event))
+          await c.decryptEventIfNeeded(ev)
+        } catch { return { ...base, kind: 'missing' as const } }
+      }
+      const sender = ev.getSender() ?? ''
+      const who = room?.getMember(sender)?.name ?? c.getUser(sender)?.displayName ?? sender
+      if (ev.isRedacted()) return { ...base, sender: who, ts: ev.getTs(), kind: 'missing' as const }
+      if (ev.isDecryptionFailure() || ev.getType() === 'm.room.encrypted') return { ...base, sender: who, ts: ev.getTs(), kind: 'locked' as const }
+      const content = ev.getContent()
+      const kind = ({ 'm.image': 'image', 'm.video': 'video', 'm.file': 'file', 'm.audio': 'audio' } as Record<string, 'image' | 'video' | 'file' | 'audio'>)[String(content.msgtype)] ?? (typeof content.body === 'string' ? 'text' : 'other')
+      const body = typeof content.body === 'string' ? content.body : ''
+      const text = plainMentions(plainMarkdown(stripReplyFallback(body)), (u) => room?.getMember(u)?.name).slice(0, 300)
+      return { ...base, sender: who, ts: ev.getTs(), text, kind }
+    }
+    const out: Awaited<ReturnType<typeof one>>[] = []
+    // A few at a time: a long list must not fire hundreds of requests at once.
+    for (let i = 0; i < items.length; i += 6) out.push(...(await Promise.all(items.slice(i, i + 6).map(one))))
+    return out
+  }
+
   /** Text of each pinned message, from the loaded timeline or fetched (and decrypted) when it is older. */
   private async loadPinned(room: sdk.Room) {
     const token = ++this.pinToken
@@ -1384,6 +1492,14 @@ class Chat {
     // Structured mentions so the right people are notified even if display names change.
     const ids = this.members.map((m) => m.id).filter((id) => id !== this.userId && body.includes(id))
     if (ids.length) content['m.mentions'] = { user_ids: ids }
+    if (replyTo) content['m.relates_to'] = { 'm.in_reply_to': { event_id: replyTo } }
+    await this.client!.sendMessage(this.activeRoom, content as never)
+  }
+
+  /** A message hidden behind a spoiler until it is pressed (/spoiler). */
+  async sendSpoiler(text: string, replyTo?: string) {
+    if (!this.activeRoom || !text.trim()) return
+    const content = spoilerContent(text)
     if (replyTo) content['m.relates_to'] = { 'm.in_reply_to': { event_id: replyTo } }
     await this.client!.sendMessage(this.activeRoom, content as never)
   }
@@ -1476,10 +1592,12 @@ class Chat {
     }
   }
 
-  async uploadMedia(blob: Blob, name: string, mimetype: string, progress?: (loaded: number, total: number) => void): Promise<{ url: string } | { file: EncryptedFile }> {
+  // `room` is the room the file is for, fixed when the send starts: reading the open room later (after the user switched to
+  // another one) could upload a file meant for an encrypted room without encrypting it.
+  async uploadMedia(blob: Blob, name: string, mimetype: string, progress?: (loaded: number, total: number) => void, room = this.activeRoom): Promise<{ url: string } | { file: EncryptedFile }> {
     const c = this.client!
     const handler = progress ? { progressHandler: (p: { loaded: number; total: number }) => progress(p.loaded, p.total) } : {}
-    if (this.activeRoom && c.isRoomEncrypted(this.activeRoom)) {
+    if (room && c.isRoomEncrypted(room)) {
       const { ciphertext, file } = await encryptAttachment(await blob.arrayBuffer())
       const { content_uri } = await c.uploadContent(new Blob([ciphertext], { type: 'application/octet-stream' }), { name: 'encrypted', type: 'application/octet-stream', ...handler })
       return { file: { ...file, url: content_uri, mimetype } }
@@ -1490,13 +1608,31 @@ class Chat {
 
   async upload(file: File, progress?: (loaded: number, total: number) => void) {
     if (!this.activeRoom) return
-    const media = await this.uploadMedia(file, file.name, file.type || 'application/octet-stream', progress)
-    const isImg = file.type.startsWith('image/')
-    await this.client!.sendMessage(this.activeRoom, {
-      msgtype: isImg ? 'm.image' : 'm.file',
+    const room = this.activeRoom
+    const type = file.type || 'application/octet-stream'
+    const isImg = type.startsWith('image/')
+    // A video the browser can read goes out as a video (with its size, length and a poster frame) so it plays in the chat,
+    // here and in other apps; a picture carries its size so its space is reserved before it loads.
+    const vid = type.startsWith('video/') ? await videoInfo(file) : undefined
+    const img = isImg ? await imageInfo(file) : undefined
+    const media = await this.uploadMedia(file, file.name, type, progress, room)
+    const info: Record<string, unknown> = { mimetype: type, size: file.size }
+    if (img) Object.assign(info, img)
+    if (vid) {
+      Object.assign(info, { w: vid.w, h: vid.h, duration: vid.duration || undefined })
+      if (vid.poster) {
+        try {
+          const thumb = await this.uploadMedia(vid.poster.blob, 'poster.jpg', 'image/jpeg', undefined, room)
+          Object.assign(info, 'url' in thumb ? { thumbnail_url: thumb.url } : { thumbnail_file: thumb.file })
+          info.thumbnail_info = { w: vid.poster.w, h: vid.poster.h, mimetype: 'image/jpeg', size: vid.poster.blob.size }
+        } catch { /* the video goes without a poster */ }
+      }
+    }
+    await this.client!.sendMessage(room, {
+      msgtype: isImg ? 'm.image' : vid ? 'm.video' : 'm.file',
       body: file.name,
       ...media,
-      info: { mimetype: file.type, size: file.size },
+      info,
     } as never)
   }
 

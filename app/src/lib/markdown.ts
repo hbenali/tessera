@@ -174,6 +174,14 @@ export function richContent(body: string): Record<string, unknown> {
   return formatted ? { format: 'org.matrix.custom.html', formatted_body: formatted, [MD_MARK]: true } : {}
 }
 
+/**
+ * A spoiler message (/spoiler): the text, with its formatting, hidden behind a spoiler in the formatted body. The plain
+ * body that apps without spoilers, notifications and the room list show does not carry the text.
+ */
+export function spoilerContent(text: string): Record<string, unknown> {
+  return { msgtype: 'm.text', body: '[Spoiler]', format: 'org.matrix.custom.html', formatted_body: `<span data-mx-spoiler>${sanitizeHtml(render(text), false).replace(/\n/g, '<br>')}</span>` }
+}
+
 /** The safe HTML of a message another app sent with formatting, or undefined to show it from its plain body. */
 export function foreignHtml(content: Record<string, unknown> | undefined): string | undefined {
   if (!content || content[MD_MARK] || content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') return undefined

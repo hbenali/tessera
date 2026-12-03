@@ -66,6 +66,11 @@
     say(t('Message copied'))
     setTimeout(() => { copied = false; open = false }, 800)
   }
+  async function toggleSaved() {
+    open = false
+    const on = !chat.isSaved(m.id)
+    try { await chat.setSaved(m.id, on); say(on ? t('Saved. Find it in Saved messages, on all your devices.') : t('Removed from saved messages')) } catch { say(t('That did not work')) }
+  }
   const copySource = () => navigator.clipboard.writeText(source).then(() => (done = t('Copied')), () => (err = t('Could not copy')))
 </script>
 
@@ -78,6 +83,7 @@
     <div class="away" onclick={() => (open = false)}></div>
     <div class="menu" class:up role="menu" aria-label={t('More actions for this message')}>
       {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? t('Message copied') : t('Copy text')}</button>{/if}
+      {#if m.id.startsWith('$')}<button role="menuitem" onclick={toggleSaved}><Icon name="bookmark" size={14} />{chat.isSaved(m.id) ? t('Remove from saved messages') : t('Save message')}</button>{/if}
       <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />{t('Share')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: m.id, to: ui.exportImage?.to ?? null }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export from here')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: ui.exportImage?.from ?? null, to: m.id }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export up to here')}</button>

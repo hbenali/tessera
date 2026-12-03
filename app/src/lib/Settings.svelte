@@ -173,6 +173,8 @@
       {/each}
     </div>
     <p class="hint">{t("The ✓ and ✓✓ beside your messages. “Latest only” keeps them on your newest message. Sending and failed messages always show their state, and the Seen line by the message box stays.")}</p>
+    <label class="check"><input type="checkbox" checked={ui.showMySeen} onchange={(e) => { ui.setShowMySeen(e.currentTarget.checked); chat.refreshMessages() }} /> {t("Show where I have read up to, with my own picture")}</label>
+    <p class="hint">{t("Your picture joins the readers under the last message you have read, on this device or another one. Only you see it.")}</p>
     <label class="check"><input type="checkbox" checked={ui.showMembership} onchange={(e) => { ui.setShowMembership(e.currentTarget.checked); chat.refreshMessages() }} /> {t("Show joins, leaves and name changes in the timeline")}</label>
     <p class="hint">{t("These never move a room up the list, whether shown or not.")}</p>
     <h3 class="label">{t("My settings")}</h3>

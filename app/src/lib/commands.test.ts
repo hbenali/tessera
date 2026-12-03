@@ -14,7 +14,7 @@ describe('slash commands', () => {
     expect(parseCommand('//etc/hosts is the file')).toEqual({ send: '/etc/hosts is the file' })
   })
   it('knows which commands exist', () => {
-    expect(isKnown('invite') && isKnown('me') && isKnown('shrug')).toBe(true)
+    expect(isKnown('invite') && isKnown('me') && isKnown('shrug') && isKnown('spoiler')).toBe(true)
     expect(isKnown('nope')).toBe(false)
   })
   it('builds a shrug', () => {
