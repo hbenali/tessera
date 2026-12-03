@@ -70,8 +70,10 @@ describe('the page itself never scrolls', () => {
       await row.scrollIntoViewIfNeeded()
       await page.mouse.move(5, 5)
       await page.waitForTimeout(150)
-      // Gaps between neighbouring rows are independent of scrolling, so any change is a layout shift.
-      const gaps = () => page.evaluate(() => { const t = [...document.querySelectorAll('.scroll article')].map((a) => a.getBoundingClientRect().top); return t.slice(1).map((v, i) => Math.round((v - t[i]) * 10) / 10) })
+      // Gaps between neighbouring rows are independent of scrolling, so any change is a layout shift. Rows are named by
+      // id: older history arriving at the top meanwhile (on a slow runner) adds rows, which is not a shift of these.
+      const gaps = () => page.evaluate(() => { const a = [...document.querySelectorAll('.scroll article[data-id]')]; const t = a.map((x) => x.getBoundingClientRect().top); return Object.fromEntries(a.slice(1).map((x, i) => [`${a[i].dataset.id}>${x.dataset.id}`, Math.round((t[i + 1] - t[i]) * 10) / 10])) })
+      const common = (x, y) => Object.fromEntries(Object.keys(x).filter((k) => k in y).map((k) => [k, x[k]]))
       // Images and rows skipped by content-visibility settle their height late on a slow runner (CI), which is not a hover
       // shift: wait until two readings agree before treating a difference as one.
       let before = await gaps()
@@ -83,7 +85,9 @@ describe('the page itself never scrolls', () => {
       }
       await row.hover()
       await page.waitForTimeout(250)
-      assert.deepEqual(await gaps(), before, `hovering continuation row ${i} moved the rows around it`)
+      const after = await gaps()
+      assert.ok(Object.keys(common(after, before)).length >= 5, 'the rows around it are still drawn')
+      assert.deepEqual(common(after, before), common(before, after), `hovering continuation row ${i} moved the rows around it`)
     }
   })
 
