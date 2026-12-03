@@ -271,15 +271,19 @@ describe('web push and PWA', () => {
     const sent = await send(data.bob, data.room, { msgtype: 'm.text', body: 'please mark me read' })
     await page.evaluate(async ([room, event]) => (await navigator.serviceWorker.ready).active.postMessage({ type: 'read', room_id: room, event_id: event }), [data.room, sent.event_id])
     // the unread count the server keeps for alice drops to nothing
-    const before = (await api(data.alice.token, 'GET', '/_matrix/client/v3/sync?timeout=0')).rooms?.join?.[data.room]?.unread_notifications?.notification_count
+    // Synapse keeps an identical initial sync's answer for a while, so each request differs (its timeout) to get a fresh one:
+    // asking the same thing again read a stale count, and the test failed now and then in CI with the receipt in place.
+    let n = 0
+    const sync = (token) => api(token, 'GET', `/_matrix/client/v3/sync?timeout=${n++}`)
+    const before = (await sync(data.alice.token)).rooms?.join?.[data.room]?.unread_notifications?.notification_count
     let count = before
     for (let i = 0; i < 30 && count !== 0; i++) {
-      count = (await api(data.alice.token, 'GET', '/_matrix/client/v3/sync?timeout=0')).rooms?.join?.[data.room]?.unread_notifications?.notification_count
+      count = (await sync(data.alice.token)).rooms?.join?.[data.room]?.unread_notifications?.notification_count
       if (count !== 0) await new Promise((r) => setTimeout(r, 300))
     }
     assert.equal(count, 0, 'the unread count was not cleared')
     const seen = true
-    const pub = await api(data.bob.token, 'GET', '/_matrix/client/v3/sync?timeout=0')
+    const pub = await sync(data.bob.token)
     const shown = (pub.rooms?.join?.[data.room]?.ephemeral?.events ?? []).some((e) => e.type === 'm.receipt' && e.content?.[sent.event_id]?.['m.read']?.[data.alice.id])
     assert.equal(shown, false, 'nobody else sees that alice read it')
   })
