@@ -50,6 +50,42 @@ async function receiveShare(req) {
   return Response.redirect('/?' + q.toString(), 303)
 }
 
+// ---- Video streaming ------------------------------------------------------------------------------------------------
+// Media needs the access token, which a <video src> cannot send, so a video used to be downloaded whole before it played.
+// Instead the page opens a stream here: a random id for one media download URL. The player asks for /stream/<id> with its
+// byte ranges, and the worker asks the homeserver with the token and the same range, passing the answer through as it
+// comes. Streams live in this worker's memory only (never stored), expire, and can only point at a media download.
+// Encrypted videos are not streamed: they must be checked against their hash and decrypted whole.
+const streams = new Map()
+const STREAM_LIFE = 6 * 3600_000
+const MEDIA_DOWNLOAD = /^\/_matrix\/(client\/v1\/media|media\/v3)\/download\/[^/?#]+\/[^/?#]+$/
+function openStream(d) {
+  let url
+  try { url = new URL(d.url) } catch { return false }
+  if (!/^[0-9a-f-]{36}$/.test(String(d.id)) || !/^https?:$/.test(url.protocol) || url.username || url.password || !MEDIA_DOWNLOAD.test(url.pathname)) return false
+  if (typeof d.token !== 'string' || !d.token || d.token.length > 4096) return false
+  const now = Date.now()
+  for (const [k, s] of streams) if (s.until < now) streams.delete(k)
+  while (streams.size >= 32) streams.delete(streams.keys().next().value)
+  const type = typeof d.mimetype === 'string' && /^video\/[\w.+-]{1,60}$/.test(d.mimetype) ? d.mimetype : ''
+  streams.set(d.id, { url: url.href, token: d.token, type, until: now + STREAM_LIFE })
+  return true
+}
+async function serveStream(req, id) {
+  const s = streams.get(id)
+  if (!s || s.until < Date.now()) return new Response(null, { status: 404 })
+  const headers = { Authorization: `Bearer ${s.token}` }
+  const range = req.headers.get('range')
+  if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range
+  let res
+  try { res = await fetch(s.url, { headers, cache: 'no-store', credentials: 'omit', redirect: 'error' }) } catch { return new Response(null, { status: 502 }) }
+  if (!res.ok) return new Response(null, { status: res.status === 404 ? 404 : 502 })
+  // Only what a player needs: no cookies, no policies or names from the homeserver.
+  const out = new Headers({ 'Content-Type': s.type || res.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+  for (const h of ['content-length', 'content-range', 'accept-ranges']) { const v = res.headers.get(h); if (v) out.set(h, v) }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out })
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
@@ -58,6 +94,11 @@ self.addEventListener('fetch', (e) => {
     return
   }
   if (req.method !== 'GET' || url.origin !== self.location.origin) return
+  const stream = /^\/stream\/([0-9a-f-]{36})$/.exec(url.pathname)
+  if (stream) {
+    e.respondWith(serveStream(req, stream[1]))
+    return
+  }
   if (req.mode === 'navigate') {
     // Network first so a new deploy shows up; fall back to the cached shell offline.
     e.respondWith(fetch(req).catch(() => caches.match('/', { ignoreSearch: true })))
@@ -152,6 +193,9 @@ self.addEventListener('message', (e) => {
   if (e.origin !== self.location.origin) return
   const d = e.data
   if (d?.type === 'warm') e.waitUntil(warm().catch(() => {}))
+  if (d?.type === 'stream') e.ports[0]?.postMessage(openStream(d) ? 'ok' : 'refused')
+  if (d?.type === 'stream-end' && typeof d.id === 'string') streams.delete(d.id)
+  if (d?.type === 'stream-clear') streams.clear()
   if (d?.type === 'read' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(readEvent(d.room_id, d.event_id).catch(() => {}))
   if (d?.type === 'reply' && typeof d.room_id === 'string' && typeof d.text === 'string') e.waitUntil(replyEvent(d.room_id, typeof d.event_id === 'string' ? d.event_id : undefined, d.text).catch(() => {}))
   if (d?.type === 'quick' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(replyEvent(d.room_id, d.event_id, quickTextOf(d.data, d.action)).catch(() => {}))

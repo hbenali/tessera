@@ -86,6 +86,35 @@ describe('videos, spoilers, blurred previews and saved messages', () => {
     assert.ok(await player.getAttribute('controls') !== null, 'it has the usual controls')
   })
 
+  it('streams a video from an unencrypted room through the worker, even one too big to download first', async () => {
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15_000 })
+    const clip = await upload(data.bob, `${here}fixtures/clip.webm`, 'video/webm')
+    // Announced as 300 MB: before, that was a file card only.
+    await send(data.bob, data.room, { msgtype: 'm.video', body: 'big.webm', url: clip, info: { mimetype: 'video/webm', w: 160, h: 90, size: 300 * 1024 * 1024 } })
+    const ranges = []
+    // The worker's own requests are seen on the browser context, not on the page.
+    page.context().on('request', (r) => { if (r.url().includes('/media/download/') && r.url().includes(clip.split('/').pop())) ranges.push(r.headers().range ?? '') })
+    await vrow('big.webm').waitFor({ timeout: 15_000 })
+    // The row is found by its play button, which the player replaces: keep its id.
+    const id = await vrow('big.webm').getAttribute('data-id')
+    await vrow('big.webm').getByRole('button', { name: 'Play video: big.webm' }).click()
+    const player = page.locator(`article[data-id="${id}"] video`)
+    await player.waitFor({ timeout: 15_000 })
+    assert.match(await player.getAttribute('src'), /^\/stream\/[0-9a-f-]{36}$/, 'played from the worker, not a downloaded blob')
+    await page.waitForFunction((el) => el.readyState >= 2 && el.duration > 0.5, await player.elementHandle(), { timeout: 15_000 })
+    // The worker asked the homeserver with the player's byte range, so a server that has ranges lets it seek.
+    assert.ok(ranges.some((r) => /^bytes=\d+-/.test(r)), `a range was passed on (${ranges.join(', ')})`)
+    // The worker fetches only media downloads, and only for streams the app opened.
+    const refused = await page.evaluate(async () => {
+      const id = crypto.randomUUID()
+      const ch = new MessageChannel()
+      const ok = new Promise((r) => { ch.port1.onmessage = (e) => r(e.data) })
+      navigator.serviceWorker.controller.postMessage({ type: 'stream', id, url: 'http://localhost:8008/_matrix/client/v3/account/whoami', token: 'x', mimetype: 'video/webm' }, [ch.port2])
+      return { answer: await ok, other: (await fetch(`/stream/${id}`)).status, unknown: (await fetch(`/stream/${crypto.randomUUID()}`)).status }
+    })
+    assert.deepEqual(refused, { answer: 'refused', other: 404, unknown: 404 })
+  })
+
   it('a spoiler stays hidden, a press on it shows it instead of following its link, and it can be hidden again', async () => {
     const sp = row('the ending').locator('.spoiler')
     await sp.waitFor()
@@ -114,6 +143,30 @@ describe('videos, spoilers, blurred previews and saved messages', () => {
     const ev = chunk.find((e) => String(e.content?.formatted_body ?? '').includes('Rosebud'))
     assert.equal(ev.content.body, '[Spoiler]')
     assert.match(ev.content.formatted_body, /^<span data-mx-spoiler>/)
+  })
+
+  it('edits a spoiler as it was typed, and it stays a spoiler with its text out of the plain body', async () => {
+    const r = page.locator('article').filter({ has: page.locator('.spoiler').filter({ hasText: 'Rosebud is the sled' }) }).last()
+    await r.hover()
+    await r.getByRole('button', { name: 'Edit' }).click()
+    await page.getByText('Editing spoiler: it stays hidden until pressed').waitFor()
+    assert.equal(await box().inputValue(), 'Rosebud is the sled')
+    await box().fill('Rosebud is the **sled**, really')
+    await page.keyboard.press('Enter')
+    const sp = page.locator('.spoiler').filter({ hasText: 'Rosebud is the sled, really' }).last()
+    await sp.waitFor({ timeout: 15_000 })
+    assert.equal(await sp.getAttribute('aria-expanded'), 'false')
+    assert.equal(await sp.locator('strong').textContent(), 'sled') // hidden: innerText is empty
+    // The edit shows at once (its local echo): wait for it to reach the server.
+    let edit
+    for (let i = 0; i < 40 && !edit; i++) {
+      const { chunk } = await api(data.bob.token, 'GET', `/_matrix/client/v3/rooms/${enc(data.room)}/messages?dir=b&limit=5`)
+      edit = chunk.find((e) => e.content?.['m.relates_to']?.rel_type === 'm.replace')
+      if (!edit) await page.waitForTimeout(250)
+    }
+    assert.equal(edit.content.body, '* [Spoiler]')
+    assert.equal(edit.content['m.new_content'].body, '[Spoiler]')
+    assert.match(edit.content['m.new_content'].formatted_body, /^<span data-mx-spoiler>Rosebud is the <strong>sled<\/strong>, really<\/span>$/)
   })
 
   it('saves a message, lists it on another device, opens it there, and removes it', async () => {

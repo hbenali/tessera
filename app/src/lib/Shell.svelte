@@ -19,6 +19,7 @@
   import ExportBar from './ExportBar.svelte'
   import MediaPanel from './MediaPanel.svelte'
   import SavedMessages from './SavedMessages.svelte'
+  import RemindersDue from './RemindersDue.svelte'
   import { RAIL_WIDTH } from './listprefs'
   import { applyBadge, badgeCount } from './badge'
   import { pageTitle } from './pagetitle'
@@ -82,6 +83,7 @@
 {#if ui.modal === 'settings'}<Settings />{/if}
 {#if ui.modal === 'new'}<NewRoom />{/if}
 {#if ui.modal === 'saved'}<SavedMessages />{/if}
+<RemindersDue />
 <Verification />
 {#if ui.roomMenu}<RoomMenu />{/if}
 {#if ui.userCard}<UserCard />{/if}

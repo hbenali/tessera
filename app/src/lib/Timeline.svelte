@@ -77,6 +77,8 @@
   const jump = $derived(t('Choose a room on the left, or press {key} to jump.', { key: '\u0001' }).split('\u0001'))
   const QUICK = ['👍', '❤️', '😂', '🎉']
   const fmt = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  /** A reminder's time on its message: the time alone today, else the day too. */
+  const remindLabel = (due: number) => new Date(due).toDateString() === new Date().toDateString() ? fmt(due) : new Date(due).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const status = $derived(seenLine(chat.messages, !!chat.active?.isDM, fmt))
   const lastMineId = $derived(chat.messages.findLast((m) => m.mine && !m.pending)?.id)
   const byId = (id?: string) => chat.messages.find((m) => m.id === id)
@@ -338,7 +340,7 @@
         return putBack(friendlyError(e))
       }
     } else if (editing) {
-      await chat.edit(editing.id, body)
+      await chat.edit(editing.id, body, editing.spoiler !== undefined)
       editing = null
     } else {
       // A failed send stays in the list as "Not sent" with Retry and Delete, so the error itself needs no handling here.
@@ -428,7 +430,7 @@
     else if (e.key === 'Escape') { replyTo = editing = null }
     else if (e.key === 'ArrowUp' && !text) {
       const mine = [...chat.messages].reverse().find((m) => m.mine && !m.pending)
-      if (mine && editable(mine)) { editing = mine; setComposer(mine.body) }
+      if (mine && editable(mine)) { editing = mine; setComposer(editText(mine)) }
     } else {
       chat.setTyping(true)
       clearTimeout(typingTimer)
@@ -436,8 +438,10 @@
     }
   }
   // A mention pill (or a name) opens that person's card. Delegated from the message text so pills made by {@html} work.
-  // A spoiler's text is not in its plain body (only "[Spoiler]" is), so editing it from the body would lose it.
-  const editable = (m: Msg) => m.mine && !m.undecryptable && !m.html?.includes('class="spoiler"')
+  // A spoiler's text is not in its plain body (only "[Spoiler]" is): a message that is one whole spoiler is edited from its
+  // spoiler text, and one with a spoiler inside other text (sent by another app) cannot be edited without losing it.
+  const editable = (m: Msg) => m.mine && !m.undecryptable && (m.spoiler !== undefined || !m.html?.includes('class="spoiler"'))
+  const editText = (m: Msg) => m.spoiler ?? m.body
   function pills(node: HTMLElement) {
     const open = (el: HTMLElement) => {
       const id = el.dataset.user
@@ -699,7 +703,7 @@
             {#if !cont}<!-- a mouse shortcut: the sender's name beside it is the accessible way to open the same card --><button class="avbtn" onclick={(e) => card(m.sender, e)} tabindex="-1" aria-hidden="true"><Avatar name={m.senderName} size={36} round src={m.senderAvatar} presence={m.mine ? undefined : chat.presenceOf(m.sender)} /></button>{:else}<time>{fmt(m.ts)}</time>{/if}
           </div>
           <div class="body">
-            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}</div>{:else if m.pinned || chat.isSaved(m.id)}<div class="marks">{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}</div>{/if}
+            {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}{#if chat.reminderFor(m.id)}{@const due = chat.reminderFor(m.id)!.due}<span class="pinned remind" title={t("Reminder {when}", { when: new Date(due).toLocaleString() })}><Icon name="clock" size={12} /> {remindLabel(due)}</span>{/if}</div>{:else if m.pinned || chat.isSaved(m.id) || chat.reminderFor(m.id)}<div class="marks">{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}{#if chat.reminderFor(m.id)}{@const due = chat.reminderFor(m.id)!.due}<span class="pinned remind" title={t("Reminder {when}", { when: new Date(due).toLocaleString() })}><Icon name="clock" size={12} /> {remindLabel(due)}</span>{/if}</div>{/if}
             {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title={t("Go to the replied message")}><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? t('earlier message'), chat.nameOf)}</button>{/if}
             {#if m.video}<VideoPlayer v={m.video} name={m.attachment?.name ?? m.body} sender={m.senderName} ts={m.ts} blurhash={m.blurhash} />{#if m.attachment?.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} w={m.imageW} h={m.imageH} blurhash={m.blurhash} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills use:spoilers={m.id}>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
             {#if m.body && !m.attachment && !m.imageMxc && !m.audio && !m.poll && !m.location && !m.undecryptable}<LinkPreview body={m.body} encrypted={!!chat.active?.encrypted} />{/if}
@@ -743,7 +747,7 @@
             {#if chat.canPin}<button class="icon-btn" onclick={() => chat.togglePin(m.id)} aria-label={m.pinned ? t('Unpin message') : t('Pin message')} aria-pressed={m.pinned}><Icon name="pin" size={16} /></button>{/if}
             <button class="icon-btn" onclick={() => copyLink(m)} aria-label={t("Copy link to message")}><Icon name="link" size={16} /></button>
             <button class="icon-btn" onclick={() => chat.openThread(m.id)} aria-label={t("Reply in thread")}><Icon name="thread" size={16} /></button>
-            {#if editable(m)}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(m.body) }} aria-label={t("Edit")}><Icon name="edit" size={16} /></button>{/if}
+            {#if editable(m)}<button class="icon-btn" onclick={() => { editing = m; replyTo = null; setComposer(editText(m)) }} aria-label={t("Edit")}><Icon name="edit" size={16} /></button>{/if}
             {#if m.mine}<button class="icon-btn" class:on={delArm === m.id} onclick={() => armDelete(m.id)} onblur={() => { if (delArm === m.id) delArm = null }} aria-label={delArm === m.id ? t('Press again to delete this message') : t('Delete message')} title={delArm === m.id ? t('Press again to delete this message') : t('Delete message')}><Icon name="trash" size={16} /></button>{/if}
             <MessageMore {m} />
           </div>
@@ -760,7 +764,7 @@
       {#if notice}<div class="ctx err" role="alert">{notice}</div>{/if}
       <div class="composer">
         {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
-        {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
+        {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {editing.spoiler !== undefined ? t("Editing spoiler: it stays hidden until pressed") : t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
         {#if suggestions.length}
           <ul class="mentions" id="mention-list" role="listbox" aria-label={emojiQuery !== null && inviteQuery === null ? t('Emoji suggestions') : t('Mention suggestions')}>
             {#each suggestions as u, i (u.id)}

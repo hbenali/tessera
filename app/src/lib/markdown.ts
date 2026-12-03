@@ -1,6 +1,6 @@
 import { MENTION_ID, type MentionPill } from './mentions'
 import { tone } from './ui.svelte'
-import { sanitizeHtml } from './html'
+import { htmlToMarkdown, sanitizeHtml } from './html'
 
 /** Tiny, dependency-free renderer for the Markdown subset chat needs. Escapes first, so output is safe for {@html}. */
 const esc = (s: string) =>
@@ -179,7 +179,28 @@ export function richContent(body: string): Record<string, unknown> {
  * body that apps without spoilers, notifications and the room list show does not carry the text.
  */
 export function spoilerContent(text: string): Record<string, unknown> {
-  return { msgtype: 'm.text', body: '[Spoiler]', format: 'org.matrix.custom.html', formatted_body: `<span data-mx-spoiler>${sanitizeHtml(render(text), false).replace(/\n/g, '<br>')}</span>` }
+  return {
+    msgtype: 'm.text',
+    body: '[Spoiler]',
+    format: 'org.matrix.custom.html',
+    formatted_body: `<span data-mx-spoiler>${sanitizeHtml(render(text), false).replace(/\n/g, '<br>')}</span>`,
+    // What was typed, so the message can be edited as written. It says nothing the formatted body does not already say.
+    [SPOILER_MARK]: text,
+  }
+}
+export const SPOILER_MARK = 'ovh.hbenali.tessera.spoiler'
+
+/**
+ * The text to edit for a message that is one whole spoiler (with no reason), or undefined. What Tessera typed is used
+ * when it matches what the message shows; otherwise the shown spoiler is read back into markdown.
+ */
+export function spoilerSource(content: Record<string, unknown> | undefined): string | undefined {
+  const html = content?.format === 'org.matrix.custom.html' && typeof content.formatted_body === 'string' ? content.formatted_body : ''
+  const m = /^<span data-mx-spoiler>([\s\S]*)<\/span>$/.exec(html.trim())
+  if (!m || /data-mx-spoiler|<\/span>/.test(m[1])) return undefined
+  const typed = content?.[SPOILER_MARK]
+  if (typeof typed === 'string' && typed.length <= 65_536 && spoilerContent(typed).formatted_body === html) return typed
+  return htmlToMarkdown(m[1]).md
 }
 
 /** The safe HTML of a message another app sent with formatting, or undefined to show it from its plain body. */

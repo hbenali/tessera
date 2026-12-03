@@ -26,6 +26,20 @@
     const all = (rows ?? []).filter((r) => chat.saved.some((s) => s.event === r.event))
     return q ? all.filter((r) => `${r.text} ${r.sender} ${r.roomName}`.toLowerCase().includes(q)) : all
   })
+  // Reminders waiting to fire, soonest first, read the same way.
+  let due = $state<Row[] | null>(null)
+  $effect(() => {
+    void chat.ready
+    void chat.rooms.length
+    const items = $state.snapshot(chat.reminders).map((r) => ({ room: r.room, event: r.event, at: r.due }))
+    let live = true
+    chat.savedDetails(items).then((r) => { if (live) due = r }, () => { if (live) due = [] })
+    return () => { live = false }
+  })
+  const upcoming = $derived((due ?? []).filter((r) => chat.reminders.some((x) => x.event === r.event)))
+  async function cancel(r: Row) {
+    try { await chat.cancelReminder(r.event); ui.say(t('Reminder cancelled')) } catch { ui.say(t('That did not work')) }
+  }
   const KIND: Record<string, string> = { image: 'Photo', video: 'Video', file: 'File', audio: 'Audio', other: 'Message', missing: 'This message is no longer available', locked: 'Encrypted message this device cannot read' }
   const when = (ts: number) => (ts ? new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '')
   const close = () => (ui.modal = null)
@@ -39,8 +53,26 @@
 </script>
 
 <Modal title={t('Saved messages')} onclose={close}>
+  {#if upcoming.length}
+    <h3>{t('Reminders')}</h3>
+    <ul class="list" aria-label={t('Reminders')}>
+      {#each upcoming as r (r.event)}
+        <li>
+          <button class="open" onclick={() => open(r)} aria-label={t('Go to the message from {name} in {room}', { name: r.sender || t('someone'), room: r.roomName })}>
+            <span class="top"><b>{r.sender || '…'}</b><span class="where">{r.roomName}</span></span>
+            <span class="text" class:muted={r.kind !== 'text'}>{r.kind === 'text' ? r.text : t(KIND[r.kind])}</span>
+            <small class="due"><Icon name="clock" size={11} /> {when(r.at)}</small>
+          </button>
+          <button class="icon-btn rm" onclick={() => cancel(r)} aria-label={t('Cancel reminder')} title={t('Cancel reminder')}><Icon name="x" size={14} /></button>
+        </li>
+      {/each}
+    </ul>
+    {#if chat.saved.length}<h3>{t('Saved')}</h3>{/if}
+  {/if}
   {#if chat.saved.length > 5}<input class="field" type="search" placeholder={t('Search saved messages')} aria-label={t('Search saved messages')} bind:value={term} />{/if}
-  {#if !chat.saved.length}
+  {#if !chat.saved.length && upcoming.length}
+    <!-- only reminders -->
+  {:else if !chat.saved.length}
     <p class="empty"><Icon name="bookmark" size={22} /><span>{t('Nothing saved yet. Save a message from its ⋯ menu to find it here, on all your devices.')}</span></p>
   {:else if failed}
     <p class="empty" role="alert">{t('The saved messages could not be loaded.')}</p>
@@ -72,4 +104,6 @@
   .text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; } .text.muted { color: var(--muted); font-style: italic; }
   small { color: var(--muted); font-size: 11px; }
   .rm { flex: none; margin-top: 6px; }
+  h3 { margin: 4px 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); } h3 + .list, .list + h3 { margin-top: 0; } .list + h3 { margin-top: 14px; }
+  .due { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); }
 </style>

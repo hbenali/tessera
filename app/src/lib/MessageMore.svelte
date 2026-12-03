@@ -9,12 +9,13 @@
   import { sanitizeHtml } from './html'
   import { foreignHtml, render } from './markdown'
   import { plainMentions } from './mentions'
+  import { reminderChoices, type ChoiceKey } from './reminders'
 
   let { m }: { m: Msg } = $props()
   let open = $state(false)
   let up = $state(false)
   let btn: HTMLButtonElement | undefined
-  let dialog = $state<null | 'share' | 'source' | 'report' | 'remove'>(null)
+  let dialog = $state<null | 'share' | 'source' | 'report' | 'remove' | 'remind'>(null)
   let term = $state('')
   let reason = $state('')
   let err = $state('')
@@ -71,6 +72,25 @@
     const on = !chat.isSaved(m.id)
     try { await chat.setSaved(m.id, on); say(on ? t('Saved. Find it in Saved messages, on all your devices.') : t('Removed from saved messages')) } catch { say(t('That did not work')) }
   }
+  // Reminders: the quick choices, or a time picked by hand (a local date and time, as the browser's picker gives it).
+  let choices = $state<{ key: ChoiceKey; due: number }[]>([])
+  let custom = $state('')
+  const CHOICE: Record<ChoiceKey, string> = { hour: 'In 1 hour', evening: 'This evening', tomorrow: 'Tomorrow morning', week: 'Next week' }
+  const at = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+  function remindDialog() {
+    choices = reminderChoices(new Date())
+    custom = local(new Date(Date.now() + 2 * 3600_000))
+    show('remind')
+  }
+  async function remind(due: number) {
+    err = ''
+    try { await chat.setReminder(m.id, due); dialog = null; say(t('I will remind you {when}, on whichever device is open', { when: at(due) })) } catch (e) { err = e instanceof Error ? e.message : t('That did not work') }
+  }
+  async function cancelRemind() {
+    open = false
+    try { await chat.setReminder(m.id, null); say(t('Reminder cancelled')) } catch { say(t('That did not work')) }
+  }
   const copySource = () => navigator.clipboard.writeText(source).then(() => (done = t('Copied')), () => (err = t('Could not copy')))
 </script>
 
@@ -83,7 +103,8 @@
     <div class="away" onclick={() => (open = false)}></div>
     <div class="menu" class:up role="menu" aria-label={t('More actions for this message')}>
       {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? t('Message copied') : t('Copy text')}</button>{/if}
-      {#if m.id.startsWith('$')}<button role="menuitem" onclick={toggleSaved}><Icon name="bookmark" size={14} />{chat.isSaved(m.id) ? t('Remove from saved messages') : t('Save message')}</button>{/if}
+      {#if m.id.startsWith('$')}<button role="menuitem" onclick={toggleSaved}><Icon name="bookmark" size={14} />{chat.isSaved(m.id) ? t('Remove from saved messages') : t('Save message')}</button>
+        {#if chat.reminderFor(m.id)}<button role="menuitem" onclick={cancelRemind}><Icon name="bellOff" size={14} />{t('Cancel reminder')}</button>{:else}<button role="menuitem" onclick={remindDialog}><Icon name="clock" size={14} />{t('Remind me…')}</button>{/if}{/if}
       <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />{t('Share')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: m.id, to: ui.exportImage?.to ?? null }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export from here')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: ui.exportImage?.from ?? null, to: m.id }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export up to here')}</button>
@@ -107,6 +128,19 @@
     <label class="lbl">{t('Add a comment (optional)')}<textarea bind:value={comment} rows="3" maxlength="2000"></textarea></label>
     {#if err}<p class="err" role="alert">{err}</p>{/if}
     <div class="row"><button class="btn ghost" onclick={() => (dialog = null)}>{t('Cancel')}</button><button class="btn" disabled={!chosen} onclick={share}>{t('Share')}</button></div>
+  </Modal>
+{:else if dialog === 'remind'}
+  <Modal title={t('Remind me about this message')} onclose={() => (dialog = null)}>
+    <p class="quote"><b>{m.senderName}</b><br />{plainMentions(m.body, chat.nameOf).slice(0, 160) || t('Attachment')}</p>
+    <div class="when">
+      {#each choices as c (c.key)}<button class="btn ghost" onclick={() => remind(c.due)}>{t(CHOICE[c.key])}<small>{at(c.due)}</small></button>{/each}
+    </div>
+    <form class="row" onsubmit={(e) => { e.preventDefault(); remind(new Date(custom).getTime()) }}>
+      <label class="lbl grow">{t('At a time')}<input class="field" type="datetime-local" bind:value={custom} min={local(new Date())} required /></label>
+      <button class="btn" type="submit">{t('Set reminder')}</button>
+    </form>
+    <p class="hint">{t('It shows on whichever of your devices has Tessera open at that time, or when you next open it.')}</p>
+    {#if err}<p class="err" role="alert">{err}</p>{/if}
   </Modal>
 {:else if dialog === 'source'}
   <Modal title={t('Message source')} onclose={() => (dialog = null)}>
@@ -146,5 +180,8 @@
   .src { max-height: 50vh; overflow: auto; margin: 0 0 12px; padding: 10px; background: var(--tile); border-radius: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .lbl { display: grid; gap: 4px; font-size: 12px; color: var(--muted); } .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
   .row { display: flex; gap: 8px; margin-top: 12px; }
+  .when { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+  .when .btn { display: grid; gap: 2px; justify-items: start; text-align: left; } .when small { color: var(--muted); font-size: 11px; font-weight: 400; }
+  form.row { align-items: end; } .grow { flex: 1; }
   .ok { color: var(--ok); font-size: 13px; margin: 8px 0 0; } .err { color: var(--danger); font-size: 13px; margin: 8px 0 0; } .btn.danger { background: var(--danger); color: var(--bg); }
 </style>

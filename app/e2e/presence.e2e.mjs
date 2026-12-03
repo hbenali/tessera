@@ -87,6 +87,11 @@ describe('presence, delivery and typing', () => {
     assert.equal(await a.page.evaluate(() => localStorage.getItem('tessera.showMySeen')), '0')
     await toggle()
     await mine.waitFor({ timeout: 5000 })
+    // Sending a message says I read up to it: my picture leaves the earlier message and is not drawn on my own.
+    await a.page.getByRole('combobox', { name: 'Message' }).fill('read and answered')
+    await a.page.keyboard.press('Enter')
+    await a.page.locator('article').filter({ hasText: 'read and answered' }).locator('.tick.st-sent, .tick.st-seen').waitFor({ timeout: 15_000 })
+    await a.page.locator('.seen .sa.me').first().waitFor({ state: 'detached', timeout: 5000 })
   })
 
   it('shows who is online, and updates when they go away or invisible', async () => {

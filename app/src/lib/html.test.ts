@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasStructure, htmlToMarkdown, looksLikeCode, sanitizeHtml } from './html'
-import { render, spoilerContent } from './markdown'
+import { render, spoilerContent, spoilerSource } from './markdown'
 
 describe('sanitizeHtml', () => {
   it('drops scripts, styles, frames, forms and event handlers', () => {
@@ -61,6 +61,26 @@ describe('spoilerContent', () => {
     expect(sanitizeHtml(c.formatted_body as string)).toBe('<span class="spoiler" role="button" tabindex="0" aria-expanded="false">the <strong>butler</strong> did it</span>')
   })
   it('escapes what is typed', () => expect(spoilerContent('<img src=x onerror=alert(1)>').formatted_body).toBe('<span data-mx-spoiler>&lt;img src=x onerror=alert(1)&gt;</span>'))
+})
+
+describe('spoilerSource', () => {
+  it('gives back what was typed for a spoiler Tessera sent, so it can be edited', () => {
+    expect(spoilerSource(spoilerContent('the **butler**\ndid it'))).toBe('the **butler**\ndid it')
+  })
+  it('reads a whole-message spoiler without the mark (Tessera 1.10, other apps) back into markdown', () => {
+    expect(spoilerSource({ body: '[Spoiler]', format: 'org.matrix.custom.html', formatted_body: '<span data-mx-spoiler>the <strong>butler</strong> did it</span>' })).toBe('the **butler** did it')
+  })
+  it('is not offered for a message that only has a spoiler inside it, or has a reason, or none', () => {
+    expect(spoilerSource({ body: 'x', format: 'org.matrix.custom.html', formatted_body: 'the end: <span data-mx-spoiler>he did it</span>' })).toBeUndefined()
+    expect(spoilerSource({ body: 'x', format: 'org.matrix.custom.html', formatted_body: '<span data-mx-spoiler="s2">a</span>' })).toBeUndefined()
+    expect(spoilerSource({ body: 'x', format: 'org.matrix.custom.html', formatted_body: '<span data-mx-spoiler>a</span> <span data-mx-spoiler>b</span>' })).toBeUndefined()
+    expect(spoilerSource({ body: 'hello' })).toBeUndefined()
+  })
+  it('does not trust a mark that disagrees with what is shown', () => {
+    // The mark is only a convenience: the shown spoiler decides, so a forged mark cannot put other text in the edit box.
+    const c = { ...spoilerContent('real'), 'ovh.hbenali.tessera.spoiler': 'forged' }
+    expect(spoilerSource(c)).toBe('real')
+  })
 })
 
 describe('htmlToMarkdown', () => {

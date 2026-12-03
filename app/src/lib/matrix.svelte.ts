@@ -4,10 +4,11 @@ import { describe as describePreview, isPreviewable, previewLine, sortRooms, str
 import { inviteTarget } from './commands'
 import { safeFileName } from './files'
 import { mentionPills, mentionsUser, plainMentions, type MentionPill } from './mentions'
-import { foreignHtml, plainMarkdown, richContent, spoilerContent } from './markdown'
+import { foreignHtml, plainMarkdown, richContent, spoilerContent, spoilerSource } from './markdown'
 import { blurhashSize } from './blurhash'
 import { imageInfo, videoInfo } from './mediainfo'
 import { parseSaved, SAVED_TYPE, toggleSaved, type Saved } from './saved'
+import { dueReminders, parseReminders, REMINDERS_TYPE, setReminder, type Reminder } from './reminders'
 import { toggled } from './pins'
 import type { Device } from './devices'
 import { keywordActions, keywordRuleId, normalizeKeyword, readKeywords } from './keywords'
@@ -73,6 +74,8 @@ export interface Msg {
   body: string
   /** Safe HTML of a message another app sent with formatting; messages written here are shown from their Markdown body. */
   html?: string
+  /** A message that is one whole spoiler: the text to edit (see spoilerSource). */
+  spoiler?: string
   ts: number
   mine: boolean
   pending: boolean
@@ -403,6 +406,7 @@ class Chat {
       if (ev.getType() === Chat.AUTO_REPLY) this.loadAutoReply()
       if (ev.getType() === Chat.QUICK) this.loadQuickReplies()
       if (ev.getType() === SAVED_TYPE) this.loadSaved()
+      if (ev.getType() === REMINDERS_TYPE) this.loadReminders()
     })
     client.on(sdk.RoomEvent.Tags, () => this.refreshRooms())
     client.on(sdk.RoomEvent.AccountData, (ev) => { if (/marked_unread$/.test(ev.getType()) || ev.getType() === ROOM_THEME) this.refreshRooms() })
@@ -422,7 +426,10 @@ class Chat {
     this.loadAutoReply()
     this.loadQuickReplies()
     this.loadSaved()
+    this.loadReminders()
     setInterval(() => this.clock++, 30_000)
+    // A reminder that came due while the tab slept (timers are slowed or stopped in a hidden tab).
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.checkReminders() })
   }
 
   async logout() {
@@ -433,6 +440,7 @@ class Chat {
       /* token may already be invalid */
     }
     this.client?.stopClient()
+    navigator.serviceWorker?.controller?.postMessage({ type: 'stream-clear' }) // video streams hold the old token
     await this.client?.clearStores().catch(() => {})
     // Other saved accounts stay signed in: carry on with the next one instead of showing the sign-in page.
     const all = readAccounts()
@@ -451,6 +459,7 @@ class Chat {
     if (this.ending) return
     this.ending = true
     this.client?.stopClient()
+    navigator.serviceWorker?.controller?.postMessage({ type: 'stream-clear' }) // video streams hold the old token
     await this.client?.clearStores().catch(() => {})
     const all = readAccounts()
     const next = after(all, this.userId)
@@ -1059,6 +1068,7 @@ class Chat {
             // original instead, so those lines are not shown a second time.
             : (edits.get(id) ?? (replyTo ? stripReplyFallback(content.body ?? '') : (content.body ?? ''))),
         html: bad || encrypted ? undefined : foreignHtml((editContent.get(id) ?? content) as Record<string, unknown>),
+        spoiler: bad || encrypted || sender !== this.userId ? undefined : spoilerSource((editContent.get(id) ?? content) as Record<string, unknown>),
         undecryptable: bad,
         decrypting: encrypted && !bad,
         ts: ev.getTs(),
@@ -1099,7 +1109,10 @@ class Chat {
     // Where I have read up to (an option, on by default): it shows where I stopped, on this device or another one. It is
     // not counted as someone else having seen my messages.
     const me = ui.showMySeen ? room.getMember(this.userId) : null
-    const mine = me ? { m: me, at: pos.get(room.getEventReadUpTo(this.userId) ?? '') ?? -1, ts: room.getReadReceiptForUserId(this.userId)?.data?.ts } : null
+    // Sending a message means I have read up to it, though no receipt says so (the server sets none for my own events), so
+    // my position is the later of my receipt and my last sent message; on my own message it is not drawn (see below).
+    const lastSent = events.findLastIndex((e) => e.getSender() === this.userId && !!e.getId()?.startsWith('$'))
+    const mine = me ? { m: me, at: Math.max(pos.get(room.getEventReadUpTo(this.userId) ?? '') ?? -1, lastSent), ts: room.getReadReceiptForUserId(this.userId)?.data?.ts } : null
     // Each reader is shown once, on the last shown message at or before their position: that is where they stopped.
     const at = out.map((m) => pos.get(m.id) ?? -1)
     for (const r of mine && mine.at >= 0 ? [...readers, mine] : readers) {
@@ -1381,6 +1394,75 @@ class Chat {
     }
   }
 
+  /** Reminders, soonest first: ids and a time only (see reminders.ts), synced between devices through account data. */
+  reminders = $state<Reminder[]>([])
+  /** Reminders that came due here, shown until dismissed (newest first). */
+  fired = $state<Reminder[]>([])
+  private remindTimer: ReturnType<typeof setTimeout> | undefined
+  private firing = false
+  private loadReminders() {
+    this.reminders = parseReminders(this.client?.getAccountData(REMINDERS_TYPE as never)?.getContent())
+    void this.checkReminders()
+  }
+  reminderFor = (id: string) => this.reminders.find((r) => r.event === id)
+
+  private async writeReminders(next: Reminder[]) {
+    const before = this.reminders
+    this.reminders = next
+    try { await this.client!.setAccountData(REMINDERS_TYPE as never, { items: $state.snapshot(next) } as never) } catch (e) { this.reminders = before; throw e }
+    void this.checkReminders()
+  }
+  /** Remind me about a message of the open room at `due`, or cancel its reminder with null. */
+  async setReminder(id: string, due: number | null) {
+    const room = this.activeRoom
+    if (!room || !id.startsWith('$')) return
+    if (due !== null && (!Number.isFinite(due) || due <= Date.now())) throw new Error(t('Choose a time in the future'))
+    await this.writeReminders(setReminder(this.reminders, room, id, due))
+  }
+  /** Cancel a reminder, whatever room it is in. */
+  cancelReminder = (event: string) => this.writeReminders(this.reminders.filter((r) => r.event !== event))
+  dismissFired = (event: string) => { this.fired = this.fired.filter((r) => r.event !== event) }
+
+  /**
+   * Fire the reminders that are due, then wait for the next one. Another open device may fire them at the same moment, so
+   * the server's copy decides and the fired ones are taken out of it first: each reminder shows once, or at worst on two
+   * devices that were open at the same second.
+   */
+  private async checkReminders() {
+    clearTimeout(this.remindTimer)
+    const c = this.client
+    if (!c) return
+    if (dueReminders(this.reminders, Date.now()).length && !this.firing) {
+      this.firing = true
+      try {
+        const server = parseReminders(await c.getAccountDataFromServer(REMINDERS_TYPE as never))
+        const now = Date.now()
+        const go = dueReminders(server, now)
+        const left = server.filter((r) => r.due > now)
+        if (go.length) await c.setAccountData(REMINDERS_TYPE as never, { items: left } as never)
+        this.reminders = left
+        if (go.length) {
+          this.fired = [...go.filter((g) => !this.fired.some((f) => f.event === g.event)), ...this.fired].slice(0, 20)
+          void this.notifyReminders(go)
+        }
+      } catch { /* offline: try again at the next check */ } finally { this.firing = false }
+    }
+    // The next one, checked at least every minute (the clock can jump, and a slept laptop wakes late).
+    const next = this.reminders.find((r) => r.due > Date.now())
+    this.remindTimer = setTimeout(() => void this.checkReminders(), next ? Math.min(Math.max(next.due - Date.now(), 250), 60_000) : 60_000)
+  }
+
+  private async notifyReminders(list: Reminder[]) {
+    beep('mention', { force: false })
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    const rows = await this.savedDetails(list.map((r) => ({ room: r.room, event: r.event, at: r.due }))).catch(() => [])
+    for (const r of rows) {
+      const text = r.kind === 'text' ? r.text : r.kind === 'missing' ? t('This message is no longer available') : t('Open it in {room}', { room: r.roomName })
+      const n = new Notification(t('Reminder'), { body: `${r.sender ? r.sender + ': ' : ''}${text}`.slice(0, 200), tag: `remind-${r.event}` })
+      n.onclick = () => { window.focus(); location.hash = format({ room: r.room, event: r.event }); this.dismissFired(r.event) }
+    }
+  }
+
   /** Remove a saved message from the list, whatever room it is in. */
   async unsave(event: string) {
     const before = this.saved
@@ -1504,8 +1586,21 @@ class Chat {
     await this.client!.sendMessage(this.activeRoom, content as never)
   }
 
-  async edit(id: string, body: string) {
+  /** Edit a message; a spoiler stays a spoiler, and its text stays out of the plain bodies. */
+  async edit(id: string, body: string, spoiler = false) {
     if (!this.activeRoom) return
+    if (spoiler) {
+      const next = spoilerContent(body)
+      await this.client!.sendMessage(this.activeRoom, {
+        msgtype: 'm.text',
+        body: '* [Spoiler]',
+        format: 'org.matrix.custom.html',
+        formatted_body: `* ${next.formatted_body}`,
+        'm.new_content': next,
+        'm.relates_to': { rel_type: 'm.replace', event_id: id },
+      } as never)
+      return
+    }
     await this.client!.sendMessage(this.activeRoom, {
       msgtype: 'm.text',
       body: `* ${body}`,
@@ -1950,6 +2045,31 @@ class Chat {
     const r = await fetch(url, { headers: { Authorization: `Bearer ${c.getAccessToken()}` } })
     if (!r.ok) throw new Error(String(r.status))
     return r.blob()
+  }
+
+  /**
+   * A URL the player can stream an unencrypted video from, through the service worker (see sw.js), or undefined when no
+   * worker controls the page (the first visit, a private window): the video is then downloaded first, as before.
+   */
+  async streamUrl(mxc: string, mimetype?: string): Promise<string | undefined> {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker?.controller : null
+    const c = this.client
+    const url = c?.mxcUrlToHttp(mxc, undefined, undefined, undefined, false, true, true)
+    const token = c?.getAccessToken()
+    if (!sw || !url || !token || typeof crypto?.randomUUID !== 'function') return undefined
+    const id = crypto.randomUUID()
+    const ch = new MessageChannel()
+    const answer = new Promise<unknown>((resolve) => {
+      ch.port1.onmessage = (e) => resolve(e.data)
+      setTimeout(() => resolve('timeout'), 2000)
+    })
+    sw.postMessage({ type: 'stream', id, url, token, mimetype }, [ch.port2])
+    return (await answer) === 'ok' ? `/stream/${id}` : undefined
+  }
+  /** The player is gone: the worker forgets the stream. */
+  endStream(src: string) {
+    const id = /^\/stream\/([0-9a-f-]{36})$/.exec(src)?.[1]
+    if (id) navigator.serviceWorker?.controller?.postMessage({ type: 'stream-end', id })
   }
 
   private originals = new Map<string, Promise<Blob>>()
