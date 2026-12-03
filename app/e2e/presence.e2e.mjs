@@ -108,6 +108,37 @@ describe('presence, delivery and typing', () => {
     } } finally { await a.page.setViewportSize({ width: 1280, height: 720 }) }
   })
 
+  it('in a narrow window with aligned messages, the toolbar leaves the seen line free and the list of readers stays on screen', async () => {
+    await a.page.evaluate(() => localStorage.setItem('tessera.layout', 'aligned'))
+    await a.page.setViewportSize({ width: 422, height: 900 })
+    await a.page.reload()
+    try {
+      await a.page.getByRole('combobox', { name: 'Message' }).waitFor({ timeout: 30_000 })
+      // Someone else's message, read by them and by me: its seen line sits under a bubble on the left.
+      await send(data.bob, data.room, { msgtype: 'm.text', body: 'short one' })
+      const last = a.page.locator('article').filter({ hasText: 'short one' }).last()
+      await last.locator('.seen .sa').first().waitFor({ timeout: 20_000 })
+      await a.page.waitForTimeout(400)
+      const btn = last.locator('.seen-btn')
+      const sb = await btn.boundingBox()
+      // Hovering the message shows the toolbar; the seen avatars must stay uncovered and clickable.
+      await last.locator('.text').hover()
+      const hit = await a.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.seen-btn'), [sb.x + sb.width / 2, sb.y + sb.height / 2])
+      assert.ok(hit, 'the toolbar covers the seen avatars')
+      await btn.click()
+      const list = last.locator('.seen-list')
+      await list.waitFor()
+      const lb = await list.boundingBox()
+      assert.ok(lb.x >= 0 && lb.x + lb.width <= 422, `the list of readers goes off screen (${Math.round(lb.x)} to ${Math.round(lb.x + lb.width)})`)
+      await a.page.keyboard.press('Escape')
+    } finally {
+      await a.page.evaluate(() => localStorage.removeItem('tessera.layout'))
+      await a.page.setViewportSize({ width: 1280, height: 720 })
+      await a.page.reload()
+      await a.page.getByRole('combobox', { name: 'Message' }).waitFor({ timeout: 30_000 })
+    }
+  })
+
   it('shows my own picture where I have read up to, and the setting turns it off', async () => {
     await send(data.bob, data.room, { msgtype: 'm.text', body: 'please read this one' })
     const row = a.page.locator('article').filter({ hasText: 'please read this one' }).last()

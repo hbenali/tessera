@@ -56,6 +56,7 @@
   }
   let seenFor = $state<string | null>(null) // message whose list of readers is open
   let seenUp = $state(false) // open the list upward when there is no room below
+  let seenStart = $state(false) // open it to the right when there is no room to the left (a narrow window, a bubble on the left)
   // The readers list closes on Escape, on a click anywhere else, and when the room changes.
   $effect(() => {
     if (!seenFor) return
@@ -717,12 +718,12 @@
               {@const dm = !!chat.active?.isDM}
               {@const room = self ? 3 : 4}
               <div class="seen" title={label}>
-                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("{what}. Show who and when", { what: label })} onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
+                <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("{what}. Show who and when", { what: label })} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); const s = scroller?.getBoundingClientRect(); seenUp = !!s && b.bottom + 260 > s.bottom; seenStart = !!s && b.right - 248 < s.left; seenFor = seenFor === m.id ? null : m.id }}>
                   <span class="stack">{#each others.slice(0, room) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}{#if self}<span class="sa me" in:pop><Avatar name={self.name} size={16} round src={self.avatar} /></span>{/if}</span>
                   {#if dm && others[0]?.ts}<span class="when">{t("Seen {time}", { time: fmt(others[0].ts) })}</span>{:else if others.length > room}<span class="when">+{others.length - room}</span>{:else if dm && others.length}<span class="when">{t("Seen")}</span>{/if}
                 </button>
                 {#if seenFor === m.id}
-                  <ul class="seen-list" class:up={seenUp} aria-label={t("Seen by")}>
+                  <ul class="seen-list" class:up={seenUp} class:start={seenStart} aria-label={t("Seen by")}>
                     {#each who as s (s.id)}<li class:me={s.me}><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.me ? t("You (read up to here)") : s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
                   </ul>
                 {/if}
@@ -886,7 +887,8 @@
   /* My own read position: set a little apart and dimmed, so it is not read as someone else. */
   .stack .sa.me { margin-left: 4px; } .stack .sa.me:first-child { margin-left: 0; } .stack .sa.me :global(.wrap) { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--muted); } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
   .seen-list { position: absolute; z-index: 9; right: 0; top: calc(100% + 4px); min-width: 200px; max-height: 240px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; color: var(--text); }
-  .seen-list.up { top: auto; bottom: calc(100% + 4px); }
+  .seen-list.up { top: auto; bottom: calc(100% + 4px); } .seen-list.start { right: auto; left: 0; }
+  .seen-list { max-width: min(320px, calc(100vw - 24px)); box-sizing: border-box; }
   .seen-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; } .seen-list .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .seen-list time { color: var(--muted); font-size: 11px; }
   .reacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; } .reacts > button { display: inline-flex; flex: none; gap: 5px; align-items: center; white-space: nowrap; line-height: 20px; min-height: 24px; padding: 1px 9px; font-variant-numeric: tabular-nums; border-radius: 999px; background: var(--tile); border: 1px solid var(--line); font-size: 12px; font-weight: 600; } .reacts > button span { font-size: 14px; line-height: 20px; } .reacts > button:hover { border-color: var(--accent); } .reacts > button { position: relative; } .reacts > button.mine { background: color-mix(in srgb, var(--accent) 18%, var(--tile)); border-color: var(--accent); }
   .muted.favmark { color: var(--fav, #e8a317); } .favmark :global(svg) { fill: currentColor; }
@@ -899,16 +901,18 @@
   @media (hover: none) { .reacts .addreact { opacity: 1; } }
   article:hover, article:focus-within, article.active { content-visibility: visible; } article.active { z-index: 5; }
   article:hover .tools, article:focus-within .tools, article.active .tools { display: flex; }
-  /* The newest message's toolbar rises from its bottom edge instead of hanging from its top: on a one-line message it
-     reached below the list, made it taller, and the browser scrolled to follow, so the chat jumped on hover. */
-  .rows > article:last-of-type .tools { top: auto; bottom: 2px; }
+  /* Room under the newest message for its toolbar: on a one-line message the toolbar hangs a little below it, and reaching
+     past the end of the list made the list taller, so the browser scrolled to follow and the chat jumped on hover. A
+     constant space here holds it instead, and the toolbar stays at the top of the row, clear of the seen line. */
+  .rows::after { content: ''; display: block; flex: none; height: 14px; }
   /* Each action shows its name under the toolbar on hover or keyboard focus. The text is the button's own accessible name. */
   .tools .icon-btn { position: relative; }
   /* On a phone the toolbar must fit the screen: keep the two commonest quick reactions, the rest is behind the smiley. */
   @media (max-width: 720px) { .tools { right: 8px; max-width: calc(100vw - 16px); } .tools .quick:nth-of-type(n+3) { display: none; } }
-  /* A button's label shows above the toolbar, and exists only while it shows. Hanging below, or merely hidden, it reached
-     past the newest message and made the list taller, and the browser scrolled to follow: the chat jumped on hover. */
-  .tools .icon-btn::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 8px); right: 0; width: max-content; max-width: 220px; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg); font: 500 12px/1.3 var(--sans); white-space: nowrap; pointer-events: none; z-index: 8; display: none; }
+  /* A button's label exists only while it shows (merely hidden, it still made the list taller), below the toolbar, and
+     above it on the newest message, where below would reach past the end of the list and make the chat jump. */
+  .rows > article:last-of-type .tools .icon-btn::after { top: auto; bottom: calc(100% + 8px); }
+  .tools .icon-btn::after { content: attr(aria-label); position: absolute; top: calc(100% + 8px); right: 0; width: max-content; max-width: 220px; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg); font: 500 12px/1.3 var(--sans); white-space: nowrap; pointer-events: none; z-index: 8; display: none; }
   .tools .icon-btn:hover::after, .tools .icon-btn:focus-visible::after { display: block; animation: tip .12s .35s both; }
   @keyframes tip { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .tools .icon-btn:hover::after, .tools .icon-btn:focus-visible::after { animation: none; } } .tools .icon-btn { width: 30px; height: 28px; font-size: 15px; } .pw { position: relative; }
