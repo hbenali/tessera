@@ -1,0 +1,10 @@
+# The image installs its own dependencies (npm ci) for Alpine/musl. A host checkout's node_modules would be copied over
+# them by `COPY app/ ./` and break the build (native rolldown binding built for glibc), and local files have no place in
+# the build context.
+.git
+**/node_modules
+app/dist
+**/.env
+**/.env.*
+**/*.log
+.github
