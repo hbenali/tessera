@@ -1,7 +1,7 @@
 # Static build served by unprivileged nginx. Tessera talks to your homeserver
 # directly from the browser, so the container holds no secrets or state.
 # Base images are pinned by digest; Dependabot keeps the digests current.
-FROM node:26-alpine@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797 AS build
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
 WORKDIR /src
 COPY app/package.json app/package-lock.json ./
 RUN npm ci
