@@ -47,8 +47,14 @@ class Security {
     },
   }
 
+  // Encryption starts a moment after the app shows (its module loads, its store opens): Settings can be opened and a button
+  // pressed before that. Every action waits for it instead of failing on a missing client.
+  private attached!: () => void
+  private ready = new Promise<void>((r) => { this.attached = r })
+
   attach(client: sdk.MatrixClient) {
     this.client = client
+    this.attached()
     client.on(CryptoEvent.VerificationRequestReceived, (r) => this.track(r))
     client.on(CryptoEvent.UserTrustStatusChanged, () => this.refresh())
     client.on(CryptoEvent.KeyBackupStatus, () => this.refresh())
@@ -70,6 +76,8 @@ class Security {
     this.busy = true
     this.message = ''
     try {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([this.ready, new Promise((_, no) => { timer = setTimeout(() => no(new Error(t('Encryption is still starting. Try again in a moment.'))), 60_000) })]).finally(() => clearTimeout(timer))
       await fn()
       await this.refresh()
     } catch (e) {

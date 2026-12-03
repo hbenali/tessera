@@ -744,4 +744,5 @@ export const fr: Record<string, string> = {
   'This evening': 'Ce soir',
   'Tomorrow morning': 'Demain matin',
   'Next week': 'La semaine prochaine',
+  'Encryption is still starting. Try again in a moment.': 'Le chiffrement démarre encore. Réessayez dans un instant.',
 }
