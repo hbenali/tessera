@@ -44,6 +44,14 @@ const SESSION_KEY = 'tessera.session'
 /** A picture dimension from an event's info (anyone can send anything): a sane positive integer, or nothing. */
 const dim = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 100_000 ? Math.round(v) : undefined)
 
+/**
+ * An event's relation (reply, edit, reaction, poll vote), read from the event as it was sent: in an encrypted room it travels
+ * outside the ciphertext, so the decrypted content can lack it, and an edited message's content is the edit's new content,
+ * which has none. Reading it from getContent() alone lost replies after an edit or a reload, and showed encrypted edits as
+ * separate "* text" messages.
+ */
+const relationOf = (ev: sdk.MatrixEvent): Record<string, any> | undefined => ev.getWireContent()['m.relates_to'] ?? ev.getContent()['m.relates_to']
+
 /** Strip SDK noise ("MatrixError: [403] ... (url)") so people see the server's own message. */
 export const friendlyError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(/^\w*Error:\s*(\[\d+\]\s*)?/, '').replace(/\s*\(https?:[^)]*\)\s*$/, '') || t('Something went wrong')
@@ -904,7 +912,7 @@ class Chat {
     const edits = new Map<string, string>()
     const editContent = new Map<string, Record<string, unknown>>()
     for (const ev of events) {
-      const rel = ev.getContent()['m.relates_to']
+      const rel = relationOf(ev)
       if (ev.getType() === 'm.reaction' && rel?.event_id && rel.key) {
         const r = reactions.get(rel.event_id) ?? {}
         r[rel.key] = (r[rel.key] ?? 0) + 1
@@ -945,7 +953,7 @@ class Chat {
     const starters = new Map(events.filter((e) => POLL_START.includes(e.getType())).map((e) => [e.getId(), e]))
     for (const ev of events) {
       const t = ev.getType()
-      const target = ev.getContent()['m.relates_to']?.event_id as string | undefined
+      const target = relationOf(ev)?.event_id as string | undefined
       if (!target || ev.isRedacted()) continue
       if (POLL_RESPONSE.includes(t)) {
         const sel = ev.getContent()['m.selections'] ?? ev.getContent()['org.matrix.msc3381.poll.response']?.answers
@@ -963,7 +971,7 @@ class Chat {
       const kind = ev.getType()
       if ((kind !== 'm.room.message' && kind !== 'm.sticker' && !POLL_START.includes(kind) && !encrypted) || ev.isRedacted()) continue
       const content = ev.getContent()
-      if (content['m.relates_to']?.rel_type === 'm.replace') continue
+      if (relationOf(ev)?.rel_type === 'm.replace') continue
       const id = ev.getId() ?? ev.getTxnId() ?? String(ev.getTs())
       const sender = ev.getSender() ?? ''
       const bad = (encrypted && ev.isDecryptionFailure()) || content.msgtype === 'm.bad.encrypted'
@@ -998,6 +1006,7 @@ class Chat {
               name: typeof content.body === 'string' ? content.body : 'Audio',
             }
           : undefined
+      const replyTo = relationOf(ev)?.['m.in_reply_to']?.event_id as string | undefined
       out.push({
         id,
         sender,
@@ -1006,7 +1015,9 @@ class Chat {
           ? t('Cannot decrypt this message. It was probably sent before this device had access to the room keys. Verify this session or restore your recovery key in Settings.')
           : encrypted
             ? t('Decrypting…')
-            : (edits.get(id) ?? content.body ?? ''),
+            // Other apps put the quoted message in a reply's plain body ("> <@a:b> text"): the quote is drawn from the
+            // original instead, so those lines are not shown a second time.
+            : (edits.get(id) ?? (replyTo ? stripReplyFallback(content.body ?? '') : (content.body ?? ''))),
         html: bad || encrypted ? undefined : foreignHtml((editContent.get(id) ?? content) as Record<string, unknown>),
         undecryptable: bad,
         decrypting: encrypted && !bad,
@@ -1014,7 +1025,7 @@ class Chat {
         mine: sender === this.userId,
         pending: ev.status != null,
         edited: edits.has(id),
-        replyTo: content['m.relates_to']?.['m.in_reply_to']?.event_id,
+        replyTo,
         reactions: reactions.get(id) ?? {},
         reactors: reactors.get(id) ?? {},
         imageMxc,
@@ -1881,7 +1892,7 @@ class Chat {
       for (const ev of room.getLiveTimeline().getEvents()) {
         if (ev.getType() !== 'm.room.message' || ev.isRedacted()) continue
         const content = ev.getContent()
-        if (content['m.relates_to']?.rel_type === 'm.replace') continue
+        if (relationOf(ev)?.rel_type === 'm.replace') continue
         const body: string = typeof content.body === 'string' ? content.body : ''
         const i = body.toLowerCase().indexOf(q)
         if (i < 0) continue
