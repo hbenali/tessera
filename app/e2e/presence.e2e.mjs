@@ -46,6 +46,24 @@ describe('presence, delivery and typing', () => {
     assert.ok(await a.page.locator('.seen').count())
   })
 
+  // Regression: hovering my newest message replayed the pop-in of its tick and of the seen-by avatars every time (the
+  // row's content-visibility changes on hover, which restarts CSS animations).
+  it('does not animate the tick or the seen-by avatars again when I hover the message', async () => {
+    const row = a.page.locator('article').filter({ has: a.page.locator('.seen') }).last()
+    await row.scrollIntoViewIfNeeded()
+    await a.page.mouse.move(5, 5)
+    await a.page.waitForTimeout(600) // let any first appearance finish
+    const running = () => row.evaluate((el) => el.getAnimations({ subtree: true }).filter((x) => x.playState === 'running').map((x) => `${x.animationName ?? 'transition'} on ${x.effect?.target?.className?.baseVal ?? x.effect?.target?.className}`))
+    for (let i = 0; i < 3; i++) {
+      await row.hover()
+      await a.page.waitForTimeout(30)
+      assert.deepEqual((await running()).filter((s) => !/transition/.test(s)), [], 'hovering the message started an animation')
+      await a.page.mouse.move(5, 5)
+      await a.page.waitForTimeout(30)
+      assert.deepEqual((await running()).filter((s) => !/transition/.test(s)), [], 'leaving the message started an animation')
+    }
+  })
+
   it('shows who is online, and updates when they go away or invisible', async () => {
     const dot = () => a.page.locator('article:not(.cont) .dot').first()
     await a.page.waitForFunction(() => document.querySelector('article .dot.online'), null, { timeout: 30_000 })

@@ -30,6 +30,14 @@
   import Icon from './Icon.svelte'
   import { seenLine } from './seenline'
   import EmojiPicker from './EmojiPicker.svelte'
+  // A small pop-in for a delivery tick or a reader's avatar as it appears. It is a one-shot intro, not a CSS animation:
+  // a CSS animation is replayed whenever the row's style is recomputed, and hovering a row does that (its
+  // content-visibility changes), so the newest message's tick and seen-by avatars popped again on every hover.
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const pop = (_node: Element, { from = 0.5, duration = 180 }: { from?: number; duration?: number } = {}) => ({
+    duration: reduced ? 0 : duration,
+    css: (k: number) => `transform: scale(${from + (1 - from) * k}); opacity: ${k}`,
+  })
 
   let text = $state('')
   let replyTo = $state<Msg | null>(null)
@@ -610,9 +618,9 @@
     </span>
   {:else if m.state && (m.state === 'sending' || ui.ticks === 'all' || (ui.ticks === 'latest' && m.id === lastMineId))}
     {@const word = ({ sending: t('Sending'), sent: t('Sent'), seen: t('Seen') })[m.state]}
-    <!-- keyed so each change of state plays its small animation -->
+    <!-- keyed so each change of state plays its small pop-in, once -->
     {#key m.state}
-      <span class="tick st-{m.state}" title={m.state === 'sending' ? t('Sending…') : m.state === 'sent' ? t('Sent {time}', { time: fmt(m.ts) }) : t('Seen {time}', { time: fmt(m.ts) })}>
+      <span class="tick st-{m.state}" in:pop={{ from: 0.6, duration: m.state === 'sending' ? 0 : 220 }} title={m.state === 'sending' ? t('Sending…') : m.state === 'sent' ? t('Sent {time}', { time: fmt(m.ts) }) : t('Seen {time}', { time: fmt(m.ts) })}>
         {#if m.state === 'sending'}<span class="spin" aria-hidden="true"></span>{:else}<Icon name={m.state === 'seen' ? 'checks' : 'check'} size={15} />{/if}
         <span class="sr">{word}</span>
       </span>
@@ -694,7 +702,7 @@
               {@const dm = !!chat.active?.isDM}
               <div class="seen" title={t("Seen by {names}", { names })}>
                 <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("Seen by {names}. Show who and when", { names })} onclick={(e) => { seenUp = !!scroller && e.currentTarget.getBoundingClientRect().bottom + 260 > scroller.getBoundingClientRect().bottom; seenFor = seenFor === m.id ? null : m.id }}>
-                  <span class="stack">{#each who.slice(0, 4) as s (s.id)}<Avatar name={s.name} size={16} round src={s.avatar} />{/each}</span>
+                  <span class="stack">{#each who.slice(0, 4) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}</span>
                   {#if dm && who[0].ts}<span class="when">{t("Seen {time}", { time: fmt(who[0].ts) })}</span>{:else if who.length > 4}<span class="when">+{who.length - 4}</span>{:else if dm}<span class="when">{t("Seen")}</span>{/if}
                 </button>
                 {#if seenFor === m.id}
@@ -848,8 +856,7 @@
   .pinned { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
   .seen { position: relative; display: flex; justify-content: flex-end; margin-top: 3px; padding-right: 4px; font-size: 11px; color: var(--muted); }
   .seen-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 999px; color: inherit; } .seen-btn:hover { background: var(--tile); }
-  .stack { display: inline-flex; } .stack :global(.wrap) { margin-left: -5px; box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; animation: pop .18s ease-out; } .stack :global(.wrap:first-child) { margin-left: 0; }
-  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } } @media (prefers-reduced-motion: reduce) { .stack :global(.wrap) { animation: none; } }
+  .stack { display: inline-flex; } .stack .sa { display: inline-flex; margin-left: -5px; } .stack .sa:first-child { margin-left: 0; } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
   .seen-list { position: absolute; z-index: 9; right: 0; top: calc(100% + 4px); min-width: 200px; max-height: 240px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; color: var(--text); }
   .seen-list.up { top: auto; bottom: calc(100% + 4px); }
   .seen-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; } .seen-list .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .seen-list time { color: var(--muted); font-size: 11px; }
@@ -874,10 +881,9 @@
   .line { display: flex; align-items: flex-end; gap: 8px; } .line .text { flex: 1; min-width: 0; }
   .muted { display: inline-flex; margin-left: 8px; color: var(--muted); vertical-align: -1px; }
   .tick { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-bottom: 3px; color: var(--muted); }
-  .tick.st-sent, .tick.st-seen { animation: tickpop .22s ease-out; } .tick.st-seen { color: var(--accent-text, var(--accent)); }
-  @keyframes tickpop { from { transform: scale(.6); opacity: .3; } to { transform: none; opacity: 1; } }
+  .tick.st-seen { color: var(--accent-text, var(--accent)); }
   .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .tick.st-sent, .tick.st-seen { animation: none; } .spin { animation: none; border-top-color: currentColor; opacity: .6; } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: currentColor; opacity: .6; } }
   .tick.st-failed { color: var(--danger); font-size: 12px; } .tick.st-failed .note { font-weight: 600; } .tick.st-failed button { padding: 1px 6px; border-radius: 6px; color: inherit; text-decoration: underline; font-size: 12px; } .tick.st-failed button:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dots { display: inline-flex; gap: 3px; margin-right: 6px; vertical-align: 1px; } .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blip 1.2s infinite; } .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; } @keyframes blip { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
@@ -893,8 +899,10 @@
   .tray img { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; flex: none; } .tray .ico { width: 38px; height: 38px; border-radius: 7px; display: grid; place-items: center; background: var(--line); color: var(--muted); flex: none; }
   .tray .meta { display: grid; min-width: 0; font-size: 12px; } .tray .meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .tray .meta small { color: var(--muted); } .tray li.bad small { color: var(--danger); }
   .tray .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); } .tray .bar i { display: block; height: 100%; background: var(--accent); transition: width .15s; }
-  /* Formatting buttons appear while the box has focus */
-  .fmt { display: none; gap: 2px; padding: 4px 8px 0; } .composer:focus-within .fmt, .fmt.keep { display: flex; } .fmt .expand { margin-left: auto; } .fmt .icon-btn { width: 28px; height: 26px; font-size: 13px; color: var(--muted); border-radius: 6px; } .fmt .icon-btn:hover { background: var(--tile); color: var(--text); }
+  /* The formatting bar is always laid out, dimmed while the box is not in use: taking it out of the layout on blur shrank
+     the box, so pressing anything in the chat (a message's toolbar, a picture) slid every message down under the pointer
+     and the click landed on something else. Its buttons work either way (they put the focus back in the box). */
+  .fmt { display: flex; opacity: .5; transition: opacity .15s; gap: 2px; padding: 4px 8px 0; } .composer:focus-within .fmt, .fmt.keep, .fmt:hover { opacity: 1; } .fmt .expand { margin-left: auto; } .fmt .icon-btn { width: 28px; height: 26px; font-size: 13px; color: var(--muted); border-radius: 6px; } .fmt .icon-btn:hover { background: var(--tile); color: var(--text); }
   .dropzone { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); border: 2px dashed var(--accent); border-radius: 12px; margin: 8px; pointer-events: none; } .dropzone span { display: inline-flex; gap: 10px; align-items: center; font-weight: 650; font-size: 16px; }
   .emo { font-size: 20px; width: 22px; text-align: center; }
   .send.mic { background: var(--tile); color: var(--text); } .send.mic:hover { background: var(--accent); color: var(--accent-ink); }
