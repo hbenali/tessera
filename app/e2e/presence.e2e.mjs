@@ -64,6 +64,50 @@ describe('presence, delivery and typing', () => {
     }
   })
 
+  it('does not move the chat when I hover the newest message or its seen line, in a small window too', async () => {
+    try { for (const size of [{ width: 422, height: 900 }, { width: 1280, height: 720 }]) {
+      await a.page.setViewportSize(size)
+      const box = a.page.getByRole('combobox', { name: 'Message' })
+      await box.fill(`a question ${size.width}?`)
+      await a.page.keyboard.press('Enter')
+      await box.fill('...')
+      await a.page.keyboard.press('Enter')
+      const last = a.page.locator('article').last()
+      await last.locator('.tick.st-sent, .tick.st-seen').waitFor({ timeout: 15_000 })
+      const where = () => a.page.evaluate(() => {
+        const s = document.querySelector('.scroll')
+        return { top: Math.round(s.scrollTop), height: s.scrollHeight, row: Math.round([...document.querySelectorAll('article')].at(-1).getBoundingClientRect().top) }
+      })
+      // A one-line message with no seen line yet: the shortest row there is, so the toolbar hangs furthest below it.
+      await a.page.mouse.move(5, 5)
+      await a.page.waitForTimeout(300)
+      const bare = await where()
+      const t0 = await last.locator('.text').boundingBox()
+      await a.page.mouse.move(t0.x + 5, t0.y + t0.height / 2, { steps: 3 })
+      await a.page.waitForTimeout(150)
+      assert.deepEqual(await where(), bare, `hovering a one-line newest message in a ${size.width}px window moved the chat`)
+      const id = await last.getAttribute('data-id')
+      await api(data.bob.token, 'POST', `/_matrix/client/v3/rooms/${encodeURIComponent(data.room)}/receipt/m.read/${encodeURIComponent(id)}`, {})
+      await last.locator('.seen').waitFor({ timeout: 15_000 })
+      await a.page.mouse.move(5, 5)
+      await a.page.waitForTimeout(500)
+      const still = await where()
+      const text = await last.locator('.text').boundingBox()
+      const seen = await last.locator('.seen').boundingBox()
+      // The text, the empty space left of the seen line, then a toolbar button (whose label shows below or above it).
+      const spots = [[text.x + 5, text.y + text.height / 2], [seen.x + 10, seen.y + seen.height / 2]]
+      for (const [x, y] of spots) {
+        await a.page.mouse.move(x, y, { steps: 3 })
+        await a.page.waitForTimeout(150)
+        assert.deepEqual(await where(), still, `hovering at ${Math.round(x)},${Math.round(y)} in a ${size.width}px window moved the chat`)
+      }
+      await last.getByRole('button', { name: 'Reply', exact: true }).hover()
+      await a.page.waitForTimeout(700) // the button's label shows after a short delay
+      assert.deepEqual(await where(), still, `a toolbar label moved the chat in a ${size.width}px window`)
+      await a.page.mouse.move(5, 5)
+    } } finally { await a.page.setViewportSize({ width: 1280, height: 720 }) }
+  })
+
   it('shows my own picture where I have read up to, and the setting turns it off', async () => {
     await send(data.bob, data.room, { msgtype: 'm.text', body: 'please read this one' })
     const row = a.page.locator('article').filter({ hasText: 'please read this one' }).last()

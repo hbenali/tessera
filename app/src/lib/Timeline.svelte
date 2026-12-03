@@ -899,13 +899,19 @@
   @media (hover: none) { .reacts .addreact { opacity: 1; } }
   article:hover, article:focus-within, article.active { content-visibility: visible; } article.active { z-index: 5; }
   article:hover .tools, article:focus-within .tools, article.active .tools { display: flex; }
+  /* The newest message's toolbar rises from its bottom edge instead of hanging from its top: on a one-line message it
+     reached below the list, made it taller, and the browser scrolled to follow, so the chat jumped on hover. */
+  .rows > article:last-of-type .tools { top: auto; bottom: 2px; }
   /* Each action shows its name under the toolbar on hover or keyboard focus. The text is the button's own accessible name. */
   .tools .icon-btn { position: relative; }
   /* On a phone the toolbar must fit the screen: keep the two commonest quick reactions, the rest is behind the smiley. */
   @media (max-width: 720px) { .tools { right: 8px; max-width: calc(100vw - 16px); } .tools .quick:nth-of-type(n+3) { display: none; } }
-  .tools .icon-btn::after { content: attr(aria-label); position: absolute; top: calc(100% + 8px); right: 0; width: max-content; max-width: 220px; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg); font: 500 12px/1.3 var(--sans); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s .35s; z-index: 8; }
-  .tools .icon-btn:hover::after, .tools .icon-btn:focus-visible::after { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { .tools .icon-btn::after { transition: none; } } .tools .icon-btn { width: 30px; height: 28px; font-size: 15px; } .pw { position: relative; }
+  /* A button's label shows above the toolbar, and exists only while it shows. Hanging below, or merely hidden, it reached
+     past the newest message and made the list taller, and the browser scrolled to follow: the chat jumped on hover. */
+  .tools .icon-btn::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 8px); right: 0; width: max-content; max-width: 220px; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg); font: 500 12px/1.3 var(--sans); white-space: nowrap; pointer-events: none; z-index: 8; display: none; }
+  .tools .icon-btn:hover::after, .tools .icon-btn:focus-visible::after { display: block; animation: tip .12s .35s both; }
+  @keyframes tip { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .tools .icon-btn:hover::after, .tools .icon-btn:focus-visible::after { animation: none; } } .tools .icon-btn { width: 30px; height: 28px; font-size: 15px; } .pw { position: relative; }
   .line { display: flex; align-items: flex-end; gap: 8px; } .line .text { flex: 1; min-width: 0; }
   .muted { display: inline-flex; margin-left: 8px; color: var(--muted); vertical-align: -1px; }
   .tick { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-bottom: 3px; color: var(--muted); }
