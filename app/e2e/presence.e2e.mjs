@@ -65,6 +65,9 @@ describe('presence, delivery and typing', () => {
   })
 
   it('does not move the chat when I hover the newest message or its seen line, in a small window too', async () => {
+    // Bob's window would read each new message at once and move his seen line while it is measured: he looks elsewhere.
+    await b.page.evaluate(() => { location.hash = '' })
+    await b.page.getByRole('combobox', { name: 'Message' }).waitFor({ state: 'detached' }).catch(() => {})
     try { for (const size of [{ width: 422, height: 900 }, { width: 1280, height: 720 }]) {
       await a.page.setViewportSize(size)
       const box = a.page.getByRole('combobox', { name: 'Message' })
@@ -105,7 +108,11 @@ describe('presence, delivery and typing', () => {
       await a.page.waitForTimeout(700) // the button's label shows after a short delay
       assert.deepEqual(await where(), still, `a toolbar label moved the chat in a ${size.width}px window`)
       await a.page.mouse.move(5, 5)
-    } } finally { await a.page.setViewportSize({ width: 1280, height: 720 }) }
+    } } finally {
+      await a.page.setViewportSize({ width: 1280, height: 720 })
+      await b.page.getByRole('button', { name: /e2e room/ }).first().click()
+      await b.page.getByRole('combobox', { name: 'Message' }).waitFor()
+    }
   })
 
   it('in a narrow window with aligned messages, the toolbar leaves the seen line free and the list of readers stays on screen', async () => {
