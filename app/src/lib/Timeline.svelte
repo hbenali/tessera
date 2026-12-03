@@ -32,6 +32,7 @@
   import { seenLine } from './seenline'
   import EmojiPicker from './EmojiPicker.svelte'
   import { spoilers } from './spoiler'
+  import { codeblocks } from './codeblocks'
   // A small pop-in for a delivery tick or a reader's avatar as it appears. It is a one-shot intro, not a CSS animation:
   // a CSS animation is replayed whenever the row's style is recomputed, and hovering a row does that (its
   // content-visibility changes), so the newest message's tick and seen-by avatars popped again on every hover.
@@ -290,7 +291,35 @@
     return () => { ro.disconnect(); window.visualViewport?.removeEventListener('resize', bottom) }
   })
 
+  // "New messages": the line before the first unread message, and a bar to jump up to it while it is out of sight above.
+  const fresh = $derived(chat.newSince?.room === chat.activeRoom ? chat.newSince : null)
+  let freshAbove = $state(false)
+  let freshGone = $state(false)
+  $effect(() => { chat.activeRoom; freshGone = false })
+  function checkFresh() {
+    if (!fresh || !scroller) { freshAbove = false; return }
+    const el = scroller.querySelector('.newline')
+    freshAbove = !el || el.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top + 4
+  }
+  $effect(() => { fresh; chat.messages.length; tick().then(() => requestAnimationFrame(checkFresh)) })
+  function toFresh() {
+    const el = scroller?.querySelector<HTMLElement>('.newline')
+    // At once, not smoothly: a smooth scroll still starts at the bottom, where any refresh would pull it back down.
+    if (el) { stick = false; el.scrollIntoView({ block: 'start' }) }
+    else if (fresh) void chat.jumpToEvent(fresh.first)
+    freshGone = true
+  }
+  const freshLabel = $derived.by(() => {
+    if (!fresh) return ''
+    const n = fresh.count === 1 && !fresh.more ? t('1 new message') : t('{n} new messages', { n: fresh.more ? `${fresh.count}+` : String(fresh.count) })
+    if (!fresh.since) return n
+    const d = new Date(fresh.since)
+    const when = d.toDateString() === new Date().toDateString() ? fmt(fresh.since) : d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return t('{what} since {when}', { what: n, when })
+  })
+
   function onscroll() {
+    checkFresh()
     if (!scroller) return
     if (virt) recompute()
     stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
@@ -683,6 +712,8 @@
     {/if}
     {#if away}<button class="latest" onclick={() => { stick = true; scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }) }}><Icon name="chevron" size={14} /> {t("Jump to latest")}</button>{/if}
     <div class="scroll" data-layout={layout} bind:this={scroller} {onscroll} onloadcapture={() => stick && scroller?.scrollTo({ top: scroller.scrollHeight })}>
+      <!-- Sticky and of no height, so the bar showing or going never moves the messages. -->
+      <div class="freshwrap">{#if fresh && freshAbove && !freshGone}<div class="freshbar" role="status"><button class="go" onclick={toFresh}><Icon name="chevron" size={14} /> {freshLabel}<span class="jump">{t('Jump to first')}</span></button><button class="icon-btn" onclick={() => (freshGone = true)} aria-label={t('Dismiss')}><Icon name="x" size={14} /></button></div>{/if}</div>
       {#if !chat.messages.length && !chat.ready}<Skeleton variant="timeline" />{/if}
       {#if chat.loadingOlder}<div class="note">{t("Loading earlier messages…")}</div>{/if}
       {#if chat.olderError && !chat.loadingOlder}
@@ -697,6 +728,7 @@
       {#if virt}<div class="vpad" style:height="{win.top}px" aria-hidden="true"></div>{/if}
       {#each shown as { m, newDay, cont } (m.id)}
         {#if newDay}<div class="day" role="separator"><span>{dayLabel(m.ts)}</span></div>{/if}
+        {#if fresh && m.id === fresh.first}<div class="newline" role="separator" aria-label={t('New messages')}><span>{t('New')}</span></div>{/if}
         {#if m.notice}<div class="sys" data-id={m.id}>{m.notice} <time>{fmt(m.ts)}</time></div>{:else}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <article onclick={(e) => tapMessage(e, m.id)} class:mine={m.mine} class:cont class:pending={m.pending} class:active={picker === m.id || picker === m.id + ':row' || seenFor === m.id || tapped === m.id} class:mention={m.mentionsMe} data-id={m.id}>
@@ -706,7 +738,7 @@
           <div class="body">
             {#if !cont || layout === 'lines'}<div class="head"><button class="who" onclick={(e) => card(m.sender, e)} aria-haspopup="dialog"><b>{m.senderName}</b></button><time>{fmt(m.ts)}</time>{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}{#if chat.reminderFor(m.id)}{@const due = chat.reminderFor(m.id)!.due}<span class="pinned remind" title={t("Reminder {when}", { when: new Date(due).toLocaleString() })}><Icon name="clock" size={12} /> {remindLabel(due)}</span>{/if}</div>{:else if m.pinned || chat.isSaved(m.id) || chat.reminderFor(m.id)}<div class="marks">{#if m.pinned}<span class="pinned" title={t("Pinned")}><Icon name="pin" size={12} /> {t("Pinned")}</span>{/if}{#if chat.isSaved(m.id)}<span class="pinned saved" title={t("Saved")}><Icon name="bookmark" size={12} /> {t("Saved")}</span>{/if}{#if chat.reminderFor(m.id)}{@const due = chat.reminderFor(m.id)!.due}<span class="pinned remind" title={t("Reminder {when}", { when: new Date(due).toLocaleString() })}><Icon name="clock" size={12} /> {remindLabel(due)}</span>{/if}</div>{/if}
             {#if m.replyTo}<button type="button" class="quote" onclick={() => chat.jumpToEvent(m.replyTo!)} title={t("Go to the replied message")}><Icon name="reply" size={12} /> <b>{byId(m.replyTo)?.senderName ?? ''}</b> {plainMentions(byId(m.replyTo)?.body ?? t('earlier message'), chat.nameOf)}</button>{/if}
-            {#if m.video}<VideoPlayer v={m.video} name={m.attachment?.name ?? m.body} sender={m.senderName} ts={m.ts} blurhash={m.blurhash} />{#if m.attachment?.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} w={m.imageW} h={m.imageH} blurhash={m.blurhash} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills use:spoilers={m.id}>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
+            {#if m.video}<VideoPlayer v={m.video} name={m.attachment?.name ?? m.body} sender={m.senderName} ts={m.ts} blurhash={m.blurhash} />{#if m.attachment?.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.attachment}<FileCard {...m.attachment} sender={m.senderName} ts={m.ts} />{#if m.attachment.caption}<div class="text caption">{@html render(m.attachment.caption, { name: chat.nameOf, me: chat.userId })}</div>{/if}{:else if m.audio}<AudioPlayer mxc={m.audio.mxc} file={m.audio.file} duration={m.audio.duration} waveform={m.audio.waveform} voice={m.audio.voice} name={m.audio.name} />{:else if m.poll}<PollCard {m} />{:else if m.location}<a class="loc" href={mapLink(m.location.lat, m.location.lon)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /><span><b>{m.location.label}</b><small>{t("Open in a map")}</small></span></a>{:else if m.imageMxc}<Photo mxc={m.imageMxc} file={m.imageFile} w={m.imageW} h={m.imageH} blurhash={m.blurhash} alt={m.body} onopen={(opener) => (ui.viewer = { id: m.id, opener })} />{:else}<div class="line"><div class="text" class:utd={m.undecryptable} class:emote={m.emote} class:rich={!!m.html} use:pills use:spoilers={m.id} use:codeblocks>{#if m.emote}<span class="who-emote">* {m.senderName}</span>{" "}{/if}{#if m.html}{@html m.html}{:else}{@html render(m.body, { name: chat.nameOf, me: chat.userId, pills: m.pills })}{/if}{#if m.edited}<span class="edited"> {t("(edited)")}</span>{/if}</div>{#if m.mine}{@render delivery(m)}{/if}</div>{/if}
             {#if m.body && !m.attachment && !m.imageMxc && !m.audio && !m.poll && !m.location && !m.undecryptable}<LinkPreview body={m.body} encrypted={!!chat.active?.encrypted} />{/if}
             {#if m.threadReplies}<button class="thread-link" onclick={() => chat.openThread(m.id)}><Icon name="thread" size={13} /> {m.threadReplies === 1 ? t('{n} reply', { n: m.threadReplies }) : t('{n} replies', { n: m.threadReplies })}</button>{/if}
             {#if m.seenBy?.length}
@@ -834,6 +866,11 @@
   .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 0 4px; }
   .note { text-align: center; color: var(--muted); font-size: 12px; padding: 8px; }
   .sys { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 20px; } .sys time { opacity: .7; margin-left: 4px; }
+  .newline { display: flex; align-items: center; gap: 10px; margin: 10px 20px 2px; color: var(--danger); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; } .newline::before, .newline::after { content: ''; flex: 1; height: 1px; background: var(--danger); opacity: .6; } .newline::after { flex: 0 0 24px; }
+  .freshwrap { position: sticky; top: 0; height: 0; z-index: 6; }
+  .freshbar { position: absolute; top: 0; width: max-content; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); padding: 2px 4px 2px 2px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); font-size: 13px; }
+  .freshbar .go { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .freshbar .go :global(svg) { transform: rotate(180deg); flex: none; } .freshbar .go:hover { background: var(--tile); }
+  .freshbar .jump { color: var(--accent-text, var(--accent)); font-weight: 600; margin-left: 4px; } .freshbar .icon-btn { width: 26px; height: 26px; flex: none; }
   .day { display: flex; align-items: center; gap: 12px; margin: 16px 20px 6px; color: var(--muted); font-size: 12px; font-weight: 600; } .day::before, .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
   /* Off-screen messages skip layout and paint, which keeps long rooms fast. */
 .rows.virt article { content-visibility: visible; } .vpad { flex: none; overflow-anchor: none; }
@@ -869,6 +906,13 @@
   .text :global(code) { background: var(--tile); padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12.5px; } .text :global(pre) { white-space: pre; overflow-wrap: normal; margin: 6px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; } .text :global(pre code) { padding: 0; background: none; }
   .text :global(ul), .text :global(ol) { margin: 2px 0; padding-left: 22px; } .text :global(li > ul), .text :global(li > ol) { margin: 0; }
   .text :global(.tablewrap) { max-width: 100%; overflow-x: auto; margin: 6px 0; } .text :global(table) { border-collapse: collapse; font-size: 13px; } .text :global(th), .text :global(td) { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; } .text :global(th) { background: var(--tile); font-weight: 600; }
+  /* Code blocks: colours from syntax.ts and a Copy button over the corner (it never changes the message's height). */
+  .text :global(.codewrap) { position: relative; }
+  /* Bottom corner: the top one is where the message toolbar appears. */
+  .text :global(.copycode) { position: absolute; bottom: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: 500 11px/1.4 var(--sans); opacity: 0; transition: opacity .12s; }
+  .text :global(.codewrap:hover .copycode), .text :global(.codewrap:focus-within .copycode), .text :global(.copycode:focus-visible) { opacity: 1; } .text :global(.copycode:hover) { color: var(--text); border-color: var(--accent); }
+  @media (hover: none) { .text :global(.copycode) { opacity: 1; } }
+  .text :global(.tok-kw) { color: color-mix(in srgb, #a052d6 62%, var(--text)); } .text :global(.tok-str) { color: color-mix(in srgb, #2f9a4a 62%, var(--text)); } .text :global(.tok-com) { color: var(--muted); font-style: italic; } .text :global(.tok-num), .text :global(.tok-lit) { color: color-mix(in srgb, #d0741a 62%, var(--text)); }
   .text :global(.tablewrap:focus-visible), .text :global(pre:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   .text :global(blockquote) { margin: 2px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); } .text :global(a) { color: var(--accent-text, var(--accent)); text-underline-offset: 3px; }
   .quote b { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
@@ -966,6 +1010,11 @@
   [data-layout='aligned'] article { padding: 2px 16px; }
   [data-layout='aligned'] article.mine { flex-direction: row-reverse; }
   [data-layout='aligned'] article.mine .gutter { display: none; }
+  /* My messages sit on the right: their toolbar goes on the empty left side instead of over the bubble, and its labels
+     open rightward so they stay on screen. */
+  [data-layout='aligned'] article.mine .tools { right: auto; left: 16px; } [data-layout='aligned'] article.mine .tools .icon-btn::after { right: auto; left: 0; }
+  /* A narrow window has no room beside the bubble for the whole toolbar: it rises above the message instead. */
+  @media (max-width: 720px) { [data-layout='aligned'] article.mine .tools { left: auto; right: 8px; top: auto; bottom: 100%; } [data-layout='aligned'] article.mine .tools .icon-btn::after { left: auto; right: 0; } }
   [data-layout='aligned'] .body { flex: 0 1 auto; max-width: min(82%, 640px); }
   [data-layout='aligned'] article.mine .body { margin-left: auto; }
   [data-layout='aligned'] article.mine .head, [data-layout='aligned'] article.mine .reacts, [data-layout='aligned'] article.mine .seen { justify-content: flex-end; }

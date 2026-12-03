@@ -53,6 +53,19 @@ describe('spoilers', () => {
   })
 })
 
+describe('code languages', () => {
+  it('keeps the language of a code block other apps send, and nothing else in its class', () => {
+    expect(sanitizeHtml('<pre><code class="language-python">x</code></pre>', false)).toBe('<pre><code class="language-python">x</code></pre>')
+    expect(sanitizeHtml('<pre><code class="evil language-js" onclick="x()">x</code></pre>', false)).toBe('<pre><code class="language-js">x</code></pre>')
+    expect(sanitizeHtml('<code class="language-&quot;onx=1">x</code>', false)).toBe('<code>x</code>')
+    expect(sanitizeHtml('<p class="language-js">x</p>', false)).toBe('<p>x</p>')
+  })
+  it('sends the language written after the fence', () => {
+    expect(render('```ts\nconst a = 1\n```')).toContain('<pre tabindex="0"><code class="language-ts">const a = 1</code></pre>')
+    expect(render('```\nplain\n```')).toContain('<pre tabindex="0"><code>plain</code></pre>')
+  })
+})
+
 describe('spoilerContent', () => {
   it('hides the text, with its formatting, and keeps it out of the plain body', () => {
     const c = spoilerContent('the **butler** did it')

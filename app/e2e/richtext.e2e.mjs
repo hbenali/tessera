@@ -110,10 +110,10 @@ describe('rich text and sharing', () => {
   it('the Code button: a block for several lines, an empty block with nothing selected', async () => {
     await box().fill('a\nb')
     await box().press('Control+a')
-    await page.getByRole('button', { name: 'Code' }).click()
+    await page.getByRole('button', { name: 'Code', exact: true }).click()
     assert.equal(await box().inputValue(), '```\na\nb\n```')
     await box().fill('')
-    await page.getByRole('button', { name: 'Code' }).click()
+    await page.getByRole('button', { name: 'Code', exact: true }).click()
     assert.equal(await box().inputValue(), '```\n\n```')
     await box().fill('')
   })

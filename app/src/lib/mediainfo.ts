@@ -2,14 +2,32 @@
 // its space), and for a video its length and a poster frame. Everything is best effort: a file the browser cannot read
 // is simply sent without these details.
 
-export interface ImageInfo { w: number; h: number }
-export interface VideoInfo { w: number; h: number; duration: number; poster?: { blob: Blob; w: number; h: number } }
+import { encodeBlurhash } from './blurhash'
 
-/** Width and height of a picture, or undefined. */
+export interface ImageInfo { w: number; h: number; blurhash?: string }
+export interface VideoInfo { w: number; h: number; duration: number; blurhash?: string; poster?: { blob: Blob; w: number; h: number } }
+
+/** A blurhash of a picture or a video frame (drawn at 32 x 32 first), or undefined. */
+function blurOf(src: CanvasImageSource): string | undefined {
+  try {
+    const c = document.createElement('canvas')
+    c.width = 32
+    c.height = 32
+    const g = c.getContext('2d', { willReadFrequently: true })
+    if (!g) return undefined
+    g.drawImage(src, 0, 0, 32, 32)
+    return encodeBlurhash(g.getImageData(0, 0, 32, 32).data, 32, 32)
+  } catch {
+    return undefined // a tainted or unreadable canvas: no preview
+  }
+}
+
+/** Width and height of a picture, and its blurred preview, or undefined. */
 export async function imageInfo(file: Blob): Promise<ImageInfo | undefined> {
   try {
     const bmp = await createImageBitmap(file)
-    const out = { w: bmp.width, h: bmp.height }
+    const out: ImageInfo = { w: bmp.width, h: bmp.height }
+    if (typeof document !== 'undefined') out.blurhash = blurOf(bmp)
     bmp.close()
     return out.w > 0 && out.h > 0 ? out : undefined
   } catch {
@@ -54,7 +72,8 @@ export function videoInfo(file: Blob, timeout = 8000): Promise<VideoInfo | undef
         c.width = Math.max(1, Math.round(base.w * k))
         c.height = Math.max(1, Math.round(base.h * k))
         c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
-        c.toBlob((blob) => finish({ ...base, poster: blob ? { blob, w: c.width, h: c.height } : undefined }), 'image/jpeg', 0.8)
+        const blurhash = blurOf(c)
+        c.toBlob((blob) => finish({ ...base, blurhash, poster: blob ? { blob, w: c.width, h: c.height } : undefined }), 'image/jpeg', 0.8)
       } catch {
         finish(base)
       }

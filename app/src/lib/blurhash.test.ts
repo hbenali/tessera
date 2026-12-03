@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { blurhashSize, decodeBlurhash } from './blurhash'
+import { blurhashSize, decodeBlurhash, encodeBlurhash } from './blurhash'
 
 // The example from the reference implementation's README (4 x 3 components).
 const SAMPLE = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj'
+
+describe('encodeBlurhash', () => {
+  // Mean difference over the colour channels (the alpha of a decoded preview is always opaque).
+  const diff = (a: Uint8ClampedArray, b: Uint8ClampedArray) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++) if (i % 4 !== 3) { s += Math.abs(a[i] - b[i]); n++ } return s / n }
+  it('makes a well-formed 4 x 3 hash that decodes back to the picture it came from', () => {
+    const px = decodeBlurhash(SAMPLE, 32, 32)!
+    const hash = encodeBlurhash(px, 32, 32)
+    expect(blurhashSize(hash)).toEqual({ x: 4, y: 3 })
+    expect(hash[0]).toBe(SAMPLE[0]) // the component count
+    // What the reference implementation (npm blurhash 2) gives for the same pixels.
+    expect(hash).toBe('LIHV6ot875tRyZj[WBWq%gj[VsjZ')
+    expect(diff(decodeBlurhash(hash, 32, 32)!, px)).toBeLessThan(6)
+  })
+  it('keeps a plain colour, and where the colours are', () => {
+    const w = 16, h = 8
+    const px = new Uint8ClampedArray(w * h * 4)
+    for (let i = 0; i < w * h; i++) { const left = i % w < w / 2; px.set(left ? [220, 30, 30, 255] : [30, 30, 220, 255], i * 4) }
+    const out = decodeBlurhash(encodeBlurhash(px, w, h), w, h)!
+    const at = (x: number) => [...out.slice((x + 4 * w) * 4, (x + 4 * w) * 4 + 3)]
+    expect(at(1)[0]).toBeGreaterThan(at(1)[2]) // red on the left
+    expect(at(w - 2)[2]).toBeGreaterThan(at(w - 2)[0]) // blue on the right
+    const flat = new Uint8ClampedArray(32 * 32 * 4).fill(128)
+    expect(diff(decodeBlurhash(encodeBlurhash(flat, 32, 32), 32, 32)!, flat)).toBeLessThan(6)
+  })
+})
 
 describe('blurhash', () => {
   it('reads the size of a well-formed hash', () => expect(blurhashSize(SAMPLE)).toEqual({ x: 4, y: 3 }))

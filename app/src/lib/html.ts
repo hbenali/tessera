@@ -96,7 +96,11 @@ export function sanitizeHtml(html: string, wrap = true): string {
       if (!href) continue // a link with no safe target is just its text
       attr = ` href="${esc(href)}" target="_blank" rel="noopener noreferrer nofollow"`
     } else if (tag === 'ol' && /^\d{1,6}$/.test(k.attrs.start ?? '') && +k.attrs.start !== 1) attr = ` start="${+k.attrs.start}"`
-    else if (tag === 'td' || tag === 'th') for (const n of ['colspan', 'rowspan']) if (/^\d{1,2}$/.test(k.attrs[n] ?? '') && +k.attrs[n] > 1) attr += ` ${n}="${+k.attrs[n]}"`
+    else if (tag === 'code') {
+      // A code block's language (Element and others send class="language-x"): that one class only, strictly checked.
+      const lang = /(?:^|\s)language-([a-z0-9+#-]{1,20})(?:\s|$)/i.exec(decode(k.attrs.class ?? ''))?.[1]
+      if (lang) attr = ` class="language-${lang.toLowerCase()}"`
+    } else if (tag === 'td' || tag === 'th') for (const n of ['colspan', 'rowspan']) if (/^\d{1,2}$/.test(k.attrs[n] ?? '') && +k.attrs[n] > 1) attr += ` ${n}="${+k.attrs[n]}"`
     if (tag === 'br' || tag === 'hr') { out += `<${tag}>`; continue }
     out += `<${tag}${attr}>`
     if (!k.self) stack.push(tag)

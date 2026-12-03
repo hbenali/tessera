@@ -24,8 +24,8 @@ const pill = (id: string, label: string, me?: string) =>
 export function render(src: string, opts: RenderOptions = {}): string {
   const blocks: string[] = []
   // Fenced code first so its contents are not touched by inline rules.
-  let s = esc(src.replace(/\u0000/g, '')).replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (_, code) => {
-    blocks.push(`<pre tabindex="0"><code>${code.replace(/\n$/, '')}</code></pre>`)
+  let s = esc(src.replace(/\u0000/g, '')).replace(/```([\w+#-]{1,20})?\n?([\s\S]*?)```/g, (_, lang: string | undefined, code: string) => {
+    blocks.push(`<pre tabindex="0"><code${lang ? ` class="language-${lang.toLowerCase()}"` : ''}>${code.replace(/\n$/, '')}</code></pre>`)
     return `\u0000${blocks.length - 1}\u0000`
   })
   s = s

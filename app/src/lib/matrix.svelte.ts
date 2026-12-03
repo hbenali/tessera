@@ -9,6 +9,7 @@ import { blurhashSize } from './blurhash'
 import { imageInfo, videoInfo } from './mediainfo'
 import { parseSaved, SAVED_TYPE, toggleSaved, type Saved } from './saved'
 import { dueReminders, parseReminders, REMINDERS_TYPE, setReminder, type Reminder } from './reminders'
+import { newSince, type NewSince } from './newsince'
 import { toggled } from './pins'
 import type { Device } from './devices'
 import { keywordActions, keywordRuleId, normalizeKeyword, readKeywords } from './keywords'
@@ -693,11 +694,27 @@ class Chat {
     this.refreshMessages()
     this.refreshTyping()
     const room = this.client?.getRoom(id)
+    // Where the unread messages start, worked out before this visit marks them read (see newsince.ts).
+    this.newSince = null
+    if (room && this.userId) {
+      const events = room.getLiveTimeline().getEvents().filter((e) => !!e.getId()?.startsWith('$')).map((e) => ({
+        id: e.getId()!,
+        sender: e.getSender() ?? '',
+        type: e.getType(),
+        ts: e.getTs(),
+        replace: e.getRelation()?.rel_type === 'm.replace',
+        thread: !!e.threadRootId && e.threadRootId !== e.getId(),
+      }))
+      const ns = newSince(events, room.getEventReadUpTo(this.userId, true), this.userId)
+      this.newSince = ns ? { room: id, ...ns } : null
+    }
     if (room) {
       const last = room.getLiveTimeline().getEvents().at(-1)
       if (last) await this.sendRead(room.roomId, last)
     }
   }
+  /** The unread messages there were when the open room was opened: a line before the first, and a bar to jump to it. */
+  newSince = $state<(NewSince & { room: string }) | null>(null)
 
   /**
    * Do not disturb. While on, there are no desktop notifications here. If background push is on, Matrix's master
@@ -1712,9 +1729,10 @@ class Chat {
     const img = isImg ? await imageInfo(file) : undefined
     const media = await this.uploadMedia(file, file.name, type, progress, room)
     const info: Record<string, unknown> = { mimetype: type, size: file.size }
-    if (img) Object.assign(info, img)
+    // The blurred preview other apps show while it loads (MSC2448). In an encrypted room it is encrypted with the message.
+    if (img) Object.assign(info, { w: img.w, h: img.h }, img.blurhash ? { 'xyz.amorgan.blurhash': img.blurhash } : {})
     if (vid) {
-      Object.assign(info, { w: vid.w, h: vid.h, duration: vid.duration || undefined })
+      Object.assign(info, { w: vid.w, h: vid.h, duration: vid.duration || undefined }, vid.blurhash ? { 'xyz.amorgan.blurhash': vid.blurhash } : {})
       if (vid.poster) {
         try {
           const thumb = await this.uploadMedia(vid.poster.blob, 'poster.jpg', 'image/jpeg', undefined, room)

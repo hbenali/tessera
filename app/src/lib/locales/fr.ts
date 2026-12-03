@@ -745,4 +745,11 @@ export const fr: Record<string, string> = {
   'Tomorrow morning': 'Demain matin',
   'Next week': 'La semaine prochaine',
   'Encryption is still starting. Try again in a moment.': 'Le chiffrement démarre encore. Réessayez dans un instant.',
+  '1 new message': '1 nouveau message',
+  'Copy code': 'Copier le code',
+  'Jump to first': 'Aller au premier',
+  'New': 'Nouveau',
+  'New messages': 'Nouveaux messages',
+  '{n} new messages': '{n} nouveaux messages',
+  '{what} since {when}': '{what} depuis {when}',
 }
