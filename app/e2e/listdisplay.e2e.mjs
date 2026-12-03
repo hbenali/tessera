@@ -157,8 +157,12 @@ describe('room list display', () => {
     await dialog().getByRole('switch', { name: /Icons only/ }).click()
     await closeDialog()
     await page.setViewportSize({ width: 390, height: 800 })
-    await page.reload()
-    await page.getByRole('navigation', { name: 'Rooms' }).waitFor()
+    // Load the app again at the room list. The app reopens the last room on start, a moment after the list appears, and on
+    // a phone an open room hides the list: whether that had happened before the check made this test flaky.
+    await page.evaluate((id) => localStorage.removeItem(`tessera.lastRoom.${id}`), data.alice.id)
+    await page.goto(new URL(page.url()).origin + '/')
+    const nav = page.getByRole('navigation', { name: 'Rooms' })
+    await nav.waitFor()
     assert.ok((await width()) > 300, 'the list is not a strip on a phone')
     assert.equal(await page.locator('aside.sidebar.rail').count(), 0)
     await page.setViewportSize({ width: 1280, height: 800 })
