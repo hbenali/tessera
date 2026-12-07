@@ -48,7 +48,7 @@ describe('a long room', () => {
       const s = document.querySelector('.scroll'); const r = s.getBoundingClientRect()
       const vis = [...document.querySelectorAll('.rows [data-id]')].filter((a) => { const b = a.getBoundingClientRect(); return b.bottom > r.top && b.top < r.bottom })
       const a = id ? document.querySelector(`.rows [data-id="${CSS.escape(id)}"]`) : vis.find((x) => x.getBoundingClientRect().top > r.top + r.height / 3)
-      return { id: a?.dataset.id, top: a?.getBoundingClientRect().top, vis: vis.length, rows: document.querySelectorAll('.rows [data-id]').length, start: !!document.querySelector('.start') }
+      return { id: a?.dataset.id, top: a?.getBoundingClientRect().top, vis: vis.length, st: s.scrollTop, start: !!document.querySelector('p.start') }
     }, id)
     await page.waitForTimeout(800)
     let worst = 0, blank = 0, steps = 0
@@ -57,10 +57,12 @@ describe('a long room', () => {
       await page.mouse.move(640, 400)
       await page.mouse.wheel(0, -300)
       await page.waitForTimeout(120)
-      const a = await where(b.id)
+      const a = b.id ? await where(b.id) : await where()
       if (!a.vis) blank++
-      worst = Math.max(worst, a.top === undefined ? Infinity : Math.abs(a.top - b.top - 300))
-      if (a.start) break
+      // A step that ran into the top of the list moves less than the wheel asked: measure it against the real scroll.
+      const scrolled = a.st < 1 ? b.st - a.st : 300
+      if (b.id) worst = Math.max(worst, a.top === undefined ? Infinity : Math.abs(a.top - b.top - scrolled))
+      if (a.start && a.st < 1) break
     }
     assert.equal(blank, 0, 'the list never went blank')
     assert.ok(worst < 40, `a message moved ${worst}px more or less than the scroll`)

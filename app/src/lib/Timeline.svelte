@@ -105,29 +105,80 @@
   // a reaction changes a row's height. The browser's own scroll anchoring is off (`overflow-anchor: none`): it does not
   // exist in Safari, and here it added its correction on top of ours, so a page of history threw the view past where
   // the reader was. Instead the row at the top of the view is remembered with its offset, and put back after any change.
-  let anchor: { id: string; off: number; st: number } | null = null
-  /** The first row on screen, where it sits in the view, and the scroll position it was read at. */
-  function readAnchor() {
+  // A few rows are kept, not one: the first may be deleted, hidden or replaced (a sent message's local copy) meanwhile.
+  type Anchor = { rows: { id: string; off: number }[]; st: number }
+  let anchor: Anchor | null = null
+  /** The first rows on screen, where each sits in the view, and the scroll position they were read at. */
+  function readAnchor(): Anchor | null {
     if (!scroller || !rowsEl) return null
     const box = scroller.getBoundingClientRect()
+    const out: Anchor['rows'] = []
+    let clipped: Anchor['rows'][number] | null = null
     for (const el of rowsEl.querySelectorAll<HTMLElement>(':scope > [data-id]')) {
       const r = el.getBoundingClientRect()
       if (r.bottom <= box.top + 1) continue
-      return r.top < box.bottom ? { id: el.dataset.id!, off: r.top - box.top, st: scroller.scrollTop } : null
+      if (r.top >= box.bottom || out.length === 3) break
+      // A row cut by the top edge comes last: when it grows (a reaction, a preview), the rows being read below it move
+      // with it. Holding the first whole row keeps those still instead.
+      if (r.top < box.top && !clipped) clipped = { id: el.dataset.id!, off: r.top - box.top }
+      else out.push({ id: el.dataset.id!, off: r.top - box.top })
     }
-    return null
+    if (clipped) out.push(clipped)
+    return out.length ? { rows: out, st: scroller.scrollTop } : null
   }
-  /** Where the anchor should be now: where it was, less what the reader has scrolled since (a change can land in between). */
-  const wantedOff = (a: { off: number; st: number }) => a.off - ((scroller?.scrollTop ?? a.st) - a.st)
-  /** At the bottom: stay there. Elsewhere: move by whatever shifted the remembered row, so it stays exactly in place. */
+  /** Where a remembered row should be now: where it was, less what the reader has scrolled since (a change can land in between). */
+  const wantedOff = (a: Anchor, off: number) => off - ((scroller?.scrollTop ?? a.st) - a.st)
+  // While the list is moving (a finger on it, a fling, a wheel), writing the scroll position stops it dead (iOS ends a
+  // fling, browsers cut a smooth wheel scroll short). Then the rows themselves are moved, by a margin, and the scroll
+  // position takes the difference back once the list is still.
+  let touching = false
+  let glideUntil = 0 // "Jump to latest" is gliding down until then (see toLatest)
+  let leftAt = -Infinity // when the reader last started to move up (see leave); not 0: the clock starts at page load
+  let glideTimer: ReturnType<typeof setTimeout> | undefined
+  let selfTop = -1 // the scroll position restore() last set: its own scroll event is not the reader moving
+  let lastScroll = -Infinity
+  let shift = 0
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
+  const moving = () => touching || performance.now() - lastScroll < 150
+  function setShift(v: number) {
+    shift = v
+    if (rowsEl) rowsEl.style.marginTop = v ? `${v}px` : ''
+  }
+  function settleSoon() {
+    clearTimeout(settleTimer)
+    settleTimer = setTimeout(() => {
+      if (!shift) return
+      if (moving()) return settleSoon()
+      setShift(0)
+      restore()
+    }, 160)
+  }
+  /** At the bottom: stay there. Elsewhere: move by whatever shifted the remembered rows, so they stay exactly in place. */
   function restore() {
     if (!scroller) return
-    if (stick) { if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) scroller.scrollTop = scroller.scrollHeight; return }
-    if (!anchor) return
-    const el = rowsEl?.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(anchor.id)}"]`)
+    if (stick) {
+      if (shift) setShift(0)
+      // A glide to the newest message is on its way there: a jump now would cut it short.
+      if (performance.now() >= glideUntil && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) scroller.scrollTop = scroller.scrollHeight
+      return
+    }
+    if (!anchor || !rowsEl) return
+    let el: HTMLElement | null = null
+    let off = 0
+    for (const r of anchor.rows) {
+      el = rowsEl.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(r.id)}"]`)
+      if (el) { off = r.off; break }
+    }
     if (!el) return
-    const d = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - wantedOff(anchor)
-    if (Math.abs(d) >= 1) scroller.scrollTop += d
+    const d = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - wantedOff(anchor, off)
+    if (Math.abs(d) >= 1) {
+      // The margin is for small corrections far from either end (a known limit: a page of history landing above in the
+      // middle of an iOS fling still writes the position, which ends the fling there): it may only take up as much as there is above and below
+      // the view, or the rows it hides above could be scrolled to (or the browser would pull the view up itself).
+      const s = Math.abs(shift - d)
+      if (moving() && scroller.scrollTop > s + scroller.clientHeight && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > s + 50) { setShift(shift - d); settleSoon() }
+      else { scroller.scrollTop += d; selfTop = scroller.scrollTop }
+    }
     anchor = readAnchor() ?? anchor
   }
 
@@ -154,10 +205,12 @@
       // Where the view is, in the rows' own measure: at the bottom; or around the remembered row, wherever the rows
       // above it went; or, when no row was on screen (the scrollbar dragged a long way), the scroll position itself.
       let top: number
-      const at = anchor ? ids.indexOf(anchor.id) : -1
+      let at = -1
+      let off = 0
+      for (const r of anchor?.rows ?? []) { at = ids.indexOf(r.id); if (at >= 0) { off = r.off; break } }
       if (stick) top = Math.max(0, totalHeight(ids, h) - view)
-      else if (anchor && at >= 0) { top = 0; for (let i = 0; i < at; i++) top += h(ids[i]) ?? ESTIMATE; top -= wantedOff(anchor) }
-      else top = (scroller?.scrollTop ?? 0) - lead
+      else if (anchor && at >= 0) { top = 0; for (let i = 0; i < at; i++) top += h(ids[i]) ?? ESTIMATE; top -= wantedOff(anchor, off) }
+      else top = (scroller?.scrollTop ?? 0) - lead // offsetTop already counts the margin
       const w = computeWindow(ids, h, Math.max(0, top), view, pinIndex)
       const same = w.start === lastWin.start && w.end === lastWin.end && Math.abs(w.top - lastWin.top) <= 1 && Math.abs(w.bottom - lastWin.bottom) <= 1
       return same ? lastWin : (lastWin = w)
@@ -187,7 +240,22 @@
     for (const [id, h] of g) if (Math.abs((heights.get(id) ?? 0) - h) > 1) { heights.set(id, h); changed = true }
     if (changed) recompute()
   }
-  $effect(() => { chat.activeRoom; heights.clear(); pinIndex = undefined; anchor = null; lastWin = { start: 0, end: 0, top: 0, bottom: 0 } })
+  // Before the new room's rows are drawn (a plain effect runs after, when the window was already worked out from the
+  // previous room's place): a room opens at its newest message.
+  $effect.pre(() => {
+    chat.activeRoom
+    untrack(() => {
+      heights.clear()
+      pinIndex = undefined
+      anchor = null
+      stick = true
+      glideUntil = 0
+      leftAt = -Infinity
+      clearTimeout(settleTimer); clearTimeout(glideTimer)
+      setShift(0)
+      lastWin = { start: 0, end: 0, top: 0, bottom: 0 }
+    })
+  })
   // After every change to the drawn rows (new messages, a page of history, the window moving): put the view back, then
   // measure what was drawn.
   $effect(() => {
@@ -196,22 +264,28 @@
     measure()
   })
   // Jump to a message chosen from search, and flash it so the eye can find it.
+  let focusRun = 0
   $effect(() => {
     const id = chat.focusEvent
     chat.messages.length
     if (!id || !scroller) return
     // In a long room the message may not be drawn: draw around it first.
     const idx = rows.findIndex((r) => r.m.id === id)
-    if (virt && idx >= 0 && (idx < win.start || idx >= win.end)) { pinIndex = idx; pos++ }
+    // Leave the bottom first: held there, the view would sit on the empty spacer below the target until it is shown.
+    if (virt && idx >= 0 && untrack(() => idx < win.start || idx >= win.end)) { stick = false; anchor = null; glideUntil = 0; pinIndex = idx; untrack(() => pos++) }
+    const run = ++focusRun
     tick().then(() => new Promise((r) => requestAnimationFrame(r))).then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
-      if (!el) return
+      if (!el || run !== focusRun) return
       pinIndex = undefined
       stick = false
+      glideUntil = 0
+      if (shift) setShift(0)
       el.scrollIntoView({ block: 'center' })
       el.classList.remove('flash')
       void el.offsetWidth // restart the animation when the same message is jumped to twice
       anchor = readAnchor()
+      pos++
       el.classList.add('flash')
       setTimeout(() => el.classList.remove('flash'), 1800)
       chat.focusEvent = null
@@ -242,13 +316,17 @@
   let textRoom: string | null = null // the room `text` belongs to
   $effect(() => {
     const id = chat.activeRoom
-    stick = true
-    replyTo = editing = null
-    picker = null
-    notice = ''
-    textRoom = id
-    if (id) setComposer(getDraft(id))
-    else { text = ''; picked = {} }
+    // Only a room change runs this: read untracked, the draft's mention names made it depend on the member list, which is
+    // rebuilt on every refresh, so a new message dropped a reply or an edit and pulled a reader back to the bottom.
+    untrack(() => {
+      stick = true
+      replyTo = editing = null
+      picker = null
+      notice = ''
+      textRoom = id
+      if (id) setComposer(getDraft(id))
+      else { text = ''; picked = {} }
+    })
   })
   $effect(() => {
     const t = text
@@ -281,8 +359,8 @@
   // Load when the top of the list comes near the viewport. A scroll event is not enough: at scrollTop 0
   // scrolling up changes nothing, so no event fires, but an observer still reports the top as visible.
   let topEl: HTMLElement | undefined = $state()
-  // The page is asked for well before the top is reached, so reading upward does not stop at a wall; where it lands is
-  // kept by restore(), whatever the reader does meanwhile.
+  // While reading upward, the page is asked for well before the top is reached, so the reader does not stop at a wall;
+  // where it lands is kept by restore(). A room only opened (at the bottom) does not fetch history it may never need.
   const AHEAD = () => Math.max(1200, (scroller?.clientHeight ?? 800) * 2)
   function loadEarlier() {
     if (!scroller || chat.loadingOlder || chat.olderError || !chat.hasOlder()) return
@@ -290,19 +368,64 @@
   }
   $effect(() => {
     if (!topEl || !scroller) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && loadEarlier(), { root: scroller, rootMargin: `${AHEAD()}px 0px 0px 0px` })
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && loadEarlier(), { root: scroller, rootMargin: '300px 0px 0px 0px' })
     io.observe(topEl)
     return () => io.disconnect()
   })
+  // The reader starting to move up (a wheel, a finger, a key) lets go of the bottom at once. Waiting for the scroll
+  // events was too late: the first ones of a smooth wheel scroll are still near the bottom, and any update then pulled
+  // the view back down, which also cut the scroll short. A glide to the newest message ends too. A little later the
+  // bottom is held again if the reader is still (nearly) there.
+  // A finger on the list keeps it let go until it lifts: holding the bottom under a finger would drag the list away.
+  let left = false // let go of the bottom by leave(), not yet looked at again by holdAgain()
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined
+  function leave() {
+    glideUntil = 0
+    leftAt = performance.now()
+    if (stick && scroller) { stick = false; anchor = readAnchor(); left = true }
+    clearTimeout(leaveTimer)
+    leaveTimer = setTimeout(holdAgain, 320)
+  }
+  /** Hold the bottom again when the reader is, after all, still at it (a nudge, or a list that could not move). Distance
+   *  from the bottom is the measure: a page of history landing above meanwhile changes every scroll position. */
+  function holdAgain() {
+    if (!scroller || stick || touching || !left || performance.now() - leftAt < 300) return
+    left = false
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80) { stick = true; anchor = null; restore() }
+  }
   // Scrolling up while already at the top fires no scroll event; the wheel and touch-drag still do.
   $effect(() => {
     const el = scroller
     if (!el) return
-    const wheel = (e: WheelEvent) => { if (e.deltaY < 0 && el.scrollTop < 40) loadEarlier() }
-    const touch = () => { if (el.scrollTop < 40) loadEarlier() }
+    const wheel = (e: WheelEvent) => { if (e.deltaY < 0) leave(); if (e.deltaY < 0 && el.scrollTop < 40) loadEarlier() }
+    // A tap (a toolbar, a reaction, a link) lets go of nothing; a finger dragging the list down, toward older messages, does.
+    let fingerY = 0
+    const down = (e: TouchEvent) => { touching = true; fingerY = e.touches[0]?.clientY ?? 0 }
+    const touch = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY ?? fingerY
+      if (y > fingerY + 4) leave()
+      fingerY = y
+      if (el.scrollTop < 40) loadEarlier()
+    }
+    const up = () => { touching = false; lastScroll = performance.now(); settleSoon(); if (left) { clearTimeout(leaveTimer); leaveTimer = setTimeout(holdAgain, 320) } }
+    // Keys scroll the list from anywhere but a field or a widget of its own (a menu, the emoji grid, a list of names).
+    const key = (e: KeyboardEvent) => {
+      if (!['ArrowUp', 'PageUp', 'Home'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role=menu], [role=grid], [role=listbox], [role=dialog], [role=combobox]')) return
+      leave()
+    }
     el.addEventListener('wheel', wheel, { passive: true })
     el.addEventListener('touchmove', touch, { passive: true })
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('touchmove', touch) }
+    el.addEventListener('touchstart', down, { passive: true })
+    el.addEventListener('touchend', up, { passive: true })
+    el.addEventListener('touchcancel', up, { passive: true })
+    addEventListener('keydown', key)
+    return () => {
+      el.removeEventListener('wheel', wheel); el.removeEventListener('touchmove', touch); el.removeEventListener('touchstart', down)
+      el.removeEventListener('touchend', up); el.removeEventListener('touchcancel', up); removeEventListener('keydown', key)
+      clearTimeout(leaveTimer); clearTimeout(settleTimer); clearTimeout(glideTimer)
+    }
   })
 
   // Anything that changes the height of the message list (an image or font finishing, a reaction row, an edit, the loader
@@ -358,7 +481,6 @@
   })
 
   // "Jump to latest" glides down; the scroll events on the way must not count as the reader leaving the bottom.
-  let glideUntil = 0
   function toLatest() {
     if (!scroller) return
     stick = true
@@ -366,18 +488,27 @@
     const far = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight * 4
     // From far up, gliding would draw every row on the way: go most of the way at once, then glide the last screen.
     if (far) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight * 2
+    if (shift) setShift(0)
     glideUntil = performance.now() + 900
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced ? 'auto' : 'smooth' })
+    // Messages that came in meanwhile make the end further than where the glide was aimed: finish there.
+    clearTimeout(glideTimer)
+    glideTimer = setTimeout(() => { if (stick) restore() }, 950)
   }
   function onscroll() {
     checkFresh()
     if (!scroller) return
+    if (Math.abs(scroller.scrollTop - selfTop) >= 1) lastScroll = performance.now()
+    selfTop = -1
+    // Nearing what the margin hides (or the gap it opens) above: settle now, though the list is moving.
+    if (shift && scroller.scrollTop < Math.abs(shift) + scroller.clientHeight) { setShift(0); restore() }
+    else if (shift) settleSoon()
     const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
-    stick = gap < 80 || performance.now() < glideUntil
+    stick = (gap < 80 && !touching && performance.now() - leftAt >= 300) || performance.now() < glideUntil
     away = gap > 400
     anchor = stick ? null : readAnchor()
     if (virt) recompute()
-    if (scroller.scrollTop < AHEAD()) loadEarlier()
+    if (scroller.scrollTop < (stick ? 40 : AHEAD())) loadEarlier()
   }
 
   /** A Matrix event is at most 64 KiB; leave room for the rest of it. */

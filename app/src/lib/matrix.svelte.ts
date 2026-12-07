@@ -398,8 +398,12 @@ class Chat {
     setOriginalLoader((m, f, k) => this.original(m, f, k))
     security.refresh()
     client.on(sdk.MatrixEventEvent.Decrypted, (ev) => {
-      // Paging back in an encrypted room decrypts dozens of events one after another: rebuild once for the lot.
-      if (!ev.getRoomId() || ev.getRoomId() === this.activeRoom) this.refreshMessagesSoon()
+      // Paging back in an encrypted room decrypts dozens of events one after another: rebuild once for the lot (and not
+      // at all while loadOlder is waiting for them: it rebuilds when they are all readable).
+      const rid = ev.getRoomId()
+      const flight = this.olderInFlight
+      const paging = !!flight && flight.room === rid && ev.getTs() < flight.before
+      if ((!rid || rid === this.activeRoom) && !paging) this.refreshMessagesSoon()
       this.maybeNotify(ev)
       this.maybeAutoReply(ev)
     })
@@ -421,7 +425,8 @@ class Chat {
     client.on(sdk.RoomEvent.Timeline, (ev, _room, toStart, _removed, data) => {
       // Paging back adds events to the start one by one (50 per page), and the room list only shows the newest: rebuilding
       // everything for each of them made scrolling up a long, busy room stutter. loadOlder rebuilds once when the page is in.
-      if (toStart) { if (_room?.roomId === this.activeRoom) this.refreshMessagesSoon(); return }
+      // While loadOlder runs it rebuilds itself, once the whole page is in and readable; any other paging back is batched here.
+      if (toStart) { if (_room?.roomId === this.activeRoom && this.olderInFlight?.room !== _room.roomId) this.refreshMessagesSoon(); return }
       this.refreshRooms()
       if (!_room || _room.roomId === this.activeRoom) this.refreshMessages()
       if (!toStart && data?.liveEvent && ev.getType() === 'm.room.message') {
@@ -1762,7 +1767,8 @@ class Chat {
 
   /** Set when the last attempt to page back failed (e.g. the server refused or rate-limited it); cleared by the next success. */
   olderError = $state(false)
-  private olderInFlight: { room: string; run: Promise<boolean> } | null = null
+  /** The page being loaded: its room, and the time of the oldest event before it (older ones belong to the page). */
+  private olderInFlight: { room: string; run: Promise<boolean>; before: number } | null = null
 
   /**
    * Page back one step in the open room. Resolves true when it worked, false when it failed, so callers that loop
@@ -1782,10 +1788,14 @@ class Chat {
         // The page's events arrived without a rebuild each (see the Timeline listener): show them now, so a caller that
         // looks for an event right after this resolves finds it.
         if (this.activeRoom === room.roomId) this.refreshMessages()
+        // A room whose newest events show nothing (reactions, edits) gets its preview and time from the page.
+        this.refreshRooms()
         this.olderError = false
         return true
       } catch {
         this.olderError = true
+        // Whatever of the page did arrive, and decryptions held back meanwhile, still need showing.
+        if (this.activeRoom === room.roomId) this.refreshMessagesSoon()
         return false
       } finally {
         this.loadingOlder = false
@@ -1793,7 +1803,7 @@ class Chat {
         this.olderAvailable = this.hasOlder()
       }
     }
-    const flight = { room: room.roomId, run: run() }
+    const flight = { room: room.roomId, before: room.getLiveTimeline().getEvents()[0]?.getTs() ?? Infinity, run: run() }
     this.olderInFlight = flight
     return flight.run
   }
