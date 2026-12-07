@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { chat, friendlyError, type Msg } from './matrix.svelte'
   import { COMMANDS, isKnown, parseCommand, shrug } from './commands'
   import { code as codeFormat, quote as quoteLines, wrap, type Edit } from './format'
@@ -14,7 +14,7 @@
   import JumpMenu from './JumpMenu.svelte'
   import { accentColor, effectiveLayout } from './layout'
   import { t } from './i18n.svelte'
-  import { THRESHOLD, computeWindow, gaps, totalHeight, type Win } from './virtual'
+  import { ESTIMATE, THRESHOLD, computeWindow, gaps, totalHeight, type Win } from './virtual'
   import { calls } from './calls.svelte'
   import PollCard from './PollCard.svelte'
   import ComposerMore from './ComposerMore.svelte'
@@ -100,46 +100,100 @@
     }),
   )
 
+  // ---- Keeping the reader's place ----
+  // Rows come and go above the view all the time: a page of history arrives, a window of drawn rows moves, a picture or
+  // a reaction changes a row's height. The browser's own scroll anchoring is off (`overflow-anchor: none`): it does not
+  // exist in Safari, and here it added its correction on top of ours, so a page of history threw the view past where
+  // the reader was. Instead the row at the top of the view is remembered with its offset, and put back after any change.
+  let anchor: { id: string; off: number; st: number } | null = null
+  /** The first row on screen, where it sits in the view, and the scroll position it was read at. */
+  function readAnchor() {
+    if (!scroller || !rowsEl) return null
+    const box = scroller.getBoundingClientRect()
+    for (const el of rowsEl.querySelectorAll<HTMLElement>(':scope > [data-id]')) {
+      const r = el.getBoundingClientRect()
+      if (r.bottom <= box.top + 1) continue
+      return r.top < box.bottom ? { id: el.dataset.id!, off: r.top - box.top, st: scroller.scrollTop } : null
+    }
+    return null
+  }
+  /** Where the anchor should be now: where it was, less what the reader has scrolled since (a change can land in between). */
+  const wantedOff = (a: { off: number; st: number }) => a.off - ((scroller?.scrollTop ?? a.st) - a.st)
+  /** At the bottom: stay there. Elsewhere: move by whatever shifted the remembered row, so it stays exactly in place. */
+  function restore() {
+    if (!scroller) return
+    if (stick) { if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) scroller.scrollTop = scroller.scrollHeight; return }
+    if (!anchor) return
+    const el = rowsEl?.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(anchor.id)}"]`)
+    if (!el) return
+    const d = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - wantedOff(anchor)
+    if (Math.abs(d) >= 1) scroller.scrollTop += d
+    anchor = readAnchor() ?? anchor
+  }
+
   // ---- Long rooms: draw only the rows near the viewport, with spacers for the rest (see virtual.ts) ----
   const heights = new Map<string, number>()
   let pinIndex: number | undefined
-  let win = $state<Win>({ start: 0, end: 0, top: 0, bottom: 0 })
+  let pos = $state(0) // bumped when the window should be worked out again (a scroll, a new measurement, a jump)
   // The room's look: its own choice, else my default. Lines needs width, so a phone gets Classic.
   let vw = $state(1280)
   const layout = $derived.by(() => { const l = chat.active?.theme.layout ?? ui.layout; return l === 'lines' && vw <= 720 ? 'classic' : l })
   const roomAccent = $derived(accentColor(chat.active?.theme.accent))
   const virt = $derived(rows.length > THRESHOLD)
+  // Worked out in step with the rows themselves, never a frame later: a window left over from before a page of history
+  // was added (or from before the room grew long enough to need one) drew nothing, and the view fell to the top.
+  let lastWin: Win = { start: 0, end: 0, top: 0, bottom: 0 }
+  const win = $derived.by<Win>(() => {
+    pos
+    const ids = rows.map((r) => r.m.id)
+    if (!virt) return (lastWin = { start: 0, end: ids.length, top: 0, bottom: 0 })
+    return untrack(() => {
+      const h = (id: string) => heights.get(id)
+      const view = scroller?.clientHeight || 800
+      const lead = rowsEl?.offsetTop ?? 0 // the room's start, or the loader, above the rows
+      // Where the view is, in the rows' own measure: at the bottom; or around the remembered row, wherever the rows
+      // above it went; or, when no row was on screen (the scrollbar dragged a long way), the scroll position itself.
+      let top: number
+      const at = anchor ? ids.indexOf(anchor.id) : -1
+      if (stick) top = Math.max(0, totalHeight(ids, h) - view)
+      else if (anchor && at >= 0) { top = 0; for (let i = 0; i < at; i++) top += h(ids[i]) ?? ESTIMATE; top -= wantedOff(anchor) }
+      else top = (scroller?.scrollTop ?? 0) - lead
+      const w = computeWindow(ids, h, Math.max(0, top), view, pinIndex)
+      const same = w.start === lastWin.start && w.end === lastWin.end && Math.abs(w.top - lastWin.top) <= 1 && Math.abs(w.bottom - lastWin.bottom) <= 1
+      return same ? lastWin : (lastWin = w)
+    })
+  })
   const shown = $derived(virt ? rows.slice(win.start, win.end) : rows)
   let framed = 0
+  /** Work the window out again on the next frame (scroll events come faster than that). */
   function recompute() {
     cancelAnimationFrame(framed)
-    framed = requestAnimationFrame(() => {
-      if (!scroller || !virt) return
-      const ids = rows.map((r) => r.m.id)
-      const top = stick ? Math.max(0, totalHeight(ids, (id) => heights.get(id)) - scroller.clientHeight) : scroller.scrollTop
-      const w = computeWindow(ids, (id) => heights.get(id), top, scroller.clientHeight, pinIndex)
-      if (w.start !== win.start || w.end !== win.end || Math.abs(w.top - win.top) > 1 || Math.abs(w.bottom - win.bottom) > 1) win = w
-    })
+    framed = requestAnimationFrame(() => { if (virt) pos++ })
   }
   /** Remember how tall the drawn rows really are, so the spacers (and so the scrollbar) stop guessing. */
   function measure() {
     if (!rowsEl || !virt) return
-    const arts = [...rowsEl.querySelectorAll<HTMLElement>('article[data-id]')]
-    if (!arts.length) return
-    const start = (a: HTMLElement) => { const p = a.previousElementSibling; return (p?.classList.contains('day') ? p : a).getBoundingClientRect().top }
-    const lastBox = arts[arts.length - 1].getBoundingClientRect()
-    const g = gaps(arts.map((a) => ({ id: a.dataset.id!, top: start(a) })), { id: arts[arts.length - 1].dataset.id!, height: lastBox.height + parseFloat(getComputedStyle(arts[arts.length - 1]).marginTop || '0') })
+    const els = [...rowsEl.querySelectorAll<HTMLElement>(':scope > [data-id]')]
+    if (!els.length) return
+    // A row starts at the day line or the "new" line drawn above it, if any: they belong to it, and come and go with it.
+    const start = (a: HTMLElement) => {
+      let s: Element = a
+      while (s.previousElementSibling?.matches('.day, .newline')) s = s.previousElementSibling
+      return s.getBoundingClientRect().top
+    }
+    const last = els[els.length - 1]
+    const g = gaps(els.map((a) => ({ id: a.dataset.id!, top: start(a) })), { id: last.dataset.id!, height: last.getBoundingClientRect().bottom - start(last) + parseFloat(getComputedStyle(last).marginTop || '0') })
     let changed = false
     for (const [id, h] of g) if (Math.abs((heights.get(id) ?? 0) - h) > 1) { heights.set(id, h); changed = true }
     if (changed) recompute()
   }
-  $effect(() => { chat.activeRoom; heights.clear(); pinIndex = undefined; win = { start: 0, end: 0, top: 0, bottom: 0 } })
-  $effect(() => { rows; virt; recompute() })
-  $effect(() => { win; virt; shown; tick().then(measure) })
-
+  $effect(() => { chat.activeRoom; heights.clear(); pinIndex = undefined; anchor = null; lastWin = { start: 0, end: 0, top: 0, bottom: 0 } })
+  // After every change to the drawn rows (new messages, a page of history, the window moving): put the view back, then
+  // measure what was drawn.
   $effect(() => {
-    chat.messages.length
-    if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }))
+    shown
+    restore()
+    measure()
   })
   // Jump to a message chosen from search, and flash it so the eye can find it.
   $effect(() => {
@@ -148,7 +202,7 @@
     if (!id || !scroller) return
     // In a long room the message may not be drawn: draw around it first.
     const idx = rows.findIndex((r) => r.m.id === id)
-    if (virt && idx >= 0 && (idx < win.start || idx >= win.end)) { pinIndex = idx; recompute() }
+    if (virt && idx >= 0 && (idx < win.start || idx >= win.end)) { pinIndex = idx; pos++ }
     tick().then(() => new Promise((r) => requestAnimationFrame(r))).then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
       if (!el) return
@@ -157,6 +211,7 @@
       el.scrollIntoView({ block: 'center' })
       el.classList.remove('flash')
       void el.offsetWidth // restart the animation when the same message is jumped to twice
+      anchor = readAnchor()
       el.classList.add('flash')
       setTimeout(() => el.classList.remove('flash'), 1800)
       chat.focusEvent = null
@@ -226,34 +281,16 @@
   // Load when the top of the list comes near the viewport. A scroll event is not enough: at scrollTop 0
   // scrolling up changes nothing, so no event fires, but an observer still reports the top as visible.
   let topEl: HTMLElement | undefined = $state()
-  async function loadEarlier() {
+  // The page is asked for well before the top is reached, so reading upward does not stop at a wall; where it lands is
+  // kept by restore(), whatever the reader does meanwhile.
+  const AHEAD = () => Math.max(1200, (scroller?.clientHeight ?? 800) * 2)
+  function loadEarlier() {
     if (!scroller || chat.loadingOlder || chat.olderError || !chat.hasOlder()) return
-    // Short rooms: the height that was added above is the distance to move. Long (windowed) rooms: rows are drawn and
-    // measured lazily, so hold on to a row that is on screen instead and put it back where it was.
-    if (rows.length <= THRESHOLD - 80) {
-      const h = scroller.scrollHeight
-      await chat.loadOlder()
-      await tick()
-      if (scroller) scroller.scrollTop += scroller.scrollHeight - h
-      return
-    }
-    const box = scroller.getBoundingClientRect()
-    const a = [...scroller.querySelectorAll<HTMLElement>('.rows article[data-id]')].find((x) => x.getBoundingClientRect().bottom > box.top + 1)
-    const id = a?.dataset.id
-    const off = a ? a.getBoundingClientRect().top - box.top : 0
-    await chat.loadOlder()
-    await tick()
-    const idx = id ? rows.findIndex((r) => r.m.id === id) : -1
-    if (idx >= 0) { pinIndex = idx; recompute() }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    const el = id ? scroller?.querySelector<HTMLElement>(`.rows article[data-id="${CSS.escape(id)}"]`) : null
-    if (el && scroller) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - off
-    pinIndex = undefined
-    recompute()
+    void chat.loadOlder()
   }
   $effect(() => {
     if (!topEl || !scroller) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && loadEarlier(), { root: scroller, rootMargin: '300px 0px 0px 0px' })
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && loadEarlier(), { root: scroller, rootMargin: `${AHEAD()}px 0px 0px 0px` })
     io.observe(topEl)
     return () => io.disconnect()
   })
@@ -268,13 +305,15 @@
     return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('touchmove', touch) }
   })
 
-  // Anything that changes the height of the message list (an image or font finishing, a reaction row, an edit) while you are
-  // at the bottom keeps you at the bottom. The image load handler alone missed some late layout changes.
+  // Anything that changes the height of the message list (an image or font finishing, a reaction row, an edit, the loader
+  // above it) keeps the view where it was: at the bottom, or on the row being read. It runs before the frame is drawn.
+  let topArea: HTMLElement | undefined = $state()
   $effect(() => {
     const el = rowsEl
     if (!el || !scroller) return
-    const ro = new ResizeObserver(() => { if (stick) scroller?.scrollTo({ top: scroller.scrollHeight }); measure() })
+    const ro = new ResizeObserver(() => { restore(); measure() })
     ro.observe(el)
+    if (topArea) ro.observe(topArea)
     return () => ro.disconnect()
   })
 
@@ -305,7 +344,7 @@
   function toFresh() {
     const el = scroller?.querySelector<HTMLElement>('.newline')
     // At once, not smoothly: a smooth scroll still starts at the bottom, where any refresh would pull it back down.
-    if (el) { stick = false; el.scrollIntoView({ block: 'start' }) }
+    if (el) { stick = false; el.scrollIntoView({ block: 'start' }); anchor = readAnchor() }
     else if (fresh) void chat.jumpToEvent(fresh.first)
     freshGone = true
   }
@@ -318,14 +357,27 @@
     return t('{what} since {when}', { what: n, when })
   })
 
+  // "Jump to latest" glides down; the scroll events on the way must not count as the reader leaving the bottom.
+  let glideUntil = 0
+  function toLatest() {
+    if (!scroller) return
+    stick = true
+    anchor = null
+    const far = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight * 4
+    // From far up, gliding would draw every row on the way: go most of the way at once, then glide the last screen.
+    if (far) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight * 2
+    glideUntil = performance.now() + 900
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced ? 'auto' : 'smooth' })
+  }
   function onscroll() {
     checkFresh()
     if (!scroller) return
+    const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+    stick = gap < 80 || performance.now() < glideUntil
+    away = gap > 400
+    anchor = stick ? null : readAnchor()
     if (virt) recompute()
-    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
-    away = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 400
-    // Keep the reader's place while earlier messages are added above, never jump to a fixed position.
-    if (scroller.scrollTop < 40 && !chat.loadingOlder && !chat.olderError && chat.hasOlder()) loadEarlier()
+    if (scroller.scrollTop < AHEAD()) loadEarlier()
   }
 
   /** A Matrix event is at most 64 KiB; leave room for the rest of it. */
@@ -710,20 +762,22 @@
         {/if}
       </div>
     {/if}
-    {#if away}<button class="latest" onclick={() => { stick = true; scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }) }}><Icon name="chevron" size={14} /> {t("Jump to latest")}</button>{/if}
-    <div class="scroll" data-layout={layout} bind:this={scroller} {onscroll} onloadcapture={() => stick && scroller?.scrollTo({ top: scroller.scrollHeight })}>
+    {#if away}<button class="latest" onclick={toLatest}><Icon name="chevron" size={14} /> {t("Jump to latest")}</button>{/if}
+    <div class="scroll" data-layout={layout} bind:this={scroller} {onscroll} onloadcapture={restore}>
       <!-- Sticky and of no height, so the bar showing or going never moves the messages. -->
       <div class="freshwrap">{#if fresh && freshAbove && !freshGone}<div class="freshbar" role="status"><button class="go" onclick={toFresh}><Icon name="chevron" size={14} /> {freshLabel}<span class="jump">{t('Jump to first')}</span></button><button class="icon-btn" onclick={() => (freshGone = true)} aria-label={t('Dismiss')}><Icon name="x" size={14} /></button></div>{/if}</div>
+      <!-- What sits above the rows. The loader keeps one fixed height, so it showing or going never moves the messages. -->
+      <div class="top" bind:this={topArea}>
       {#if !chat.messages.length && !chat.ready}<Skeleton variant="timeline" />{/if}
-      {#if chat.loadingOlder}<div class="note">{t("Loading earlier messages…")}</div>{/if}
       {#if chat.olderError && !chat.loadingOlder}
         <div class="note" role="alert">{t("Could not load earlier messages.")} <button class="retry" onclick={() => chat.loadOlder()}>{t("Try again")}</button></div>
       {/if}
       {#if chat.olderAvailable && !chat.olderError}
-        <div class="sentinel" bind:this={topEl} role="status">{chat.loadingOlder ? t('Loading earlier messages…') : ''}</div>
+        <div class="sentinel" bind:this={topEl} role="status">{#if chat.loadingOlder}<span class="spin" aria-hidden="true"></span> {t('Loading earlier messages…')}{/if}</div>
       {:else if rows.length}
         <p class="start">{t("This is the beginning of the conversation.")}</p>
       {/if}
+      </div>
       <div class="rows" class:virt bind:this={rowsEl}>
       {#if virt}<div class="vpad" style:height="{win.top}px" aria-hidden="true"></div>{/if}
       {#each shown as { m, newDay, cont } (m.id)}
@@ -864,7 +918,8 @@
   .title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title { flex: 1 1 0; min-width: 0; display: grid; line-height: 1.25; } h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; } .topic { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .enc { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ok); padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); }
-  .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 0 4px; }
+  /* The reader's place is kept by restore() in the script, the same way in every browser; the browser's own anchoring would add its correction to it. */
+  .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 0 4px; overflow-anchor: none; overscroll-behavior: contain; }
   .note { text-align: center; color: var(--muted); font-size: 12px; padding: 8px; }
   .sys { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 20px; } .sys time { opacity: .7; margin-left: 4px; }
   .newline { display: flex; align-items: center; gap: 10px; margin: 10px 20px 2px; color: var(--danger); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; } .newline::before, .newline::after { content: ''; flex: 1; height: 1px; background: var(--danger); opacity: .6; } .newline::after { flex: 0 0 24px; }
@@ -875,7 +930,7 @@
   .day { display: flex; align-items: center; gap: 12px; margin: 16px 20px 6px; color: var(--muted); font-size: 12px; font-weight: 600; } .day::before, .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
   /* Off-screen messages skip layout and paint, which keeps long rooms fast. */
 .rows.virt article { content-visibility: visible; } .vpad { flex: none; overflow-anchor: none; }
-.sentinel { min-height: 24px; margin: 4px 0; text-align: center; color: var(--muted); font-size: 12px; }
+.sentinel { display: flex; align-items: center; justify-content: center; gap: 8px; height: 24px; margin: 4px 0; color: var(--muted); font-size: 12px; } .sentinel .spin { width: 10px; height: 10px; }
   .start { margin: 8px 0 4px; text-align: center; color: var(--muted); font-size: 12px; }
   .latest { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 5; display: inline-flex; gap: 6px; align-items: center; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); cursor: pointer; } .latest :global(svg) { transform: rotate(90deg); }
   article:global(.flash) { animation: flash 1.8s ease-out; }

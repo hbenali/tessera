@@ -398,7 +398,8 @@ class Chat {
     setOriginalLoader((m, f, k) => this.original(m, f, k))
     security.refresh()
     client.on(sdk.MatrixEventEvent.Decrypted, (ev) => {
-      this.refreshMessages()
+      // Paging back in an encrypted room decrypts dozens of events one after another: rebuild once for the lot.
+      if (!ev.getRoomId() || ev.getRoomId() === this.activeRoom) this.refreshMessagesSoon()
       this.maybeNotify(ev)
       this.maybeAutoReply(ev)
     })
@@ -418,8 +419,11 @@ class Chat {
       }
     })
     client.on(sdk.RoomEvent.Timeline, (ev, _room, toStart, _removed, data) => {
+      // Paging back adds events to the start one by one (50 per page), and the room list only shows the newest: rebuilding
+      // everything for each of them made scrolling up a long, busy room stutter. loadOlder rebuilds once when the page is in.
+      if (toStart) { if (_room?.roomId === this.activeRoom) this.refreshMessagesSoon(); return }
       this.refreshRooms()
-      this.refreshMessages()
+      if (!_room || _room.roomId === this.activeRoom) this.refreshMessages()
       if (!toStart && data?.liveEvent && ev.getType() === 'm.room.message') {
         this.maybeNotify(ev)
         this.maybeAutoReply(ev)
@@ -1361,7 +1365,16 @@ class Chat {
     return out
   }
 
+  private refreshQueued: ReturnType<typeof setTimeout> | undefined
+  /** Rebuild the open room's messages once for a burst of changes (a page of history, a batch of decryptions). */
+  refreshMessagesSoon() {
+    if (this.refreshQueued) return
+    this.refreshQueued = setTimeout(() => this.refreshMessages(), 16)
+  }
+
   refreshMessages() {
+    clearTimeout(this.refreshQueued)
+    this.refreshQueued = undefined
     const room = this.activeRoom ? this.client?.getRoom(this.activeRoom) : null
     if (!this.client || !room) return
     this.pinnedIds = (room.currentState.getStateEvents('m.room.pinned_events', '')?.getContent().pinned as string[] | undefined) ?? []
@@ -1766,6 +1779,9 @@ class Chat {
         await this.client!.scrollback(room, 50)
         // Events in an encrypted room arrive sealed; wait for them to be readable so a search sees them.
         await Promise.all(room.getLiveTimeline().getEvents().filter((e) => e.isBeingDecrypted()).map((e) => e.getDecryptionPromise()?.catch(() => {})))
+        // The page's events arrived without a rebuild each (see the Timeline listener): show them now, so a caller that
+        // looks for an event right after this resolves finds it.
+        if (this.activeRoom === room.roomId) this.refreshMessages()
         this.olderError = false
         return true
       } catch {
