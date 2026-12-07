@@ -745,18 +745,19 @@
               {@const who = m.seenBy}
               {@const others = who.filter((s) => !s.me)}
               {@const self = who.find((s) => s.me)}
+              {@const priv = !chat.privacy.receipts || (!!chat.activeRoom && chat.isQuiet(chat.activeRoom))}
               {@const names = others.map((s) => s.name).join(', ')}
-              {@const label = others.length ? (self ? t("Seen by {names}. Read up to here by you ({name})", { names, name: self.name }) : t("Seen by {names}", { names })) : t("Read up to here by you ({name})", { name: self?.name ?? '' })}
+              {@const label = others.length ? (self ? t(priv ? "Seen by {names}. Read up to here by you ({name}), only you can see this" : "Seen by {names}. Read up to here by you ({name})", { names, name: self.name }) : t("Seen by {names}", { names })) : t(priv ? "Read up to here by you ({name}), only you can see this" : "Read up to here by you ({name})", { name: self?.name ?? '' })}
               {@const dm = !!chat.active?.isDM}
               {@const room = self ? 3 : 4}
               <div class="seen" title={label}>
                 <button class="seen-btn" aria-expanded={seenFor === m.id} aria-label={t("{what}. Show who and when", { what: label })} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); const s = scroller?.getBoundingClientRect(); seenUp = !!s && b.bottom + 260 > s.bottom; seenStart = !!s && b.right - 248 < s.left; seenFor = seenFor === m.id ? null : m.id }}>
-                  <span class="stack">{#each others.slice(0, room) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}{#if self}<span class="sa me" in:pop><Avatar name={self.name} size={16} round src={self.avatar} /></span>{/if}</span>
+                  <span class="stack">{#each others.slice(0, room) as s (s.id)}<span class="sa" in:pop><Avatar name={s.name} size={16} round src={s.avatar} /></span>{/each}{#if self}<span class="sa me" class:priv in:pop><Avatar name={self.name} size={16} round src={self.avatar} /></span>{/if}</span>
                   {#if dm && others[0]?.ts}<span class="when">{t("Seen {time}", { time: fmt(others[0].ts) })}</span>{:else if others.length > room}<span class="when">+{others.length - room}</span>{:else if dm && others.length}<span class="when">{t("Seen")}</span>{/if}
                 </button>
                 {#if seenFor === m.id}
                   <ul class="seen-list" class:up={seenUp} class:start={seenStart} aria-label={t("Seen by")}>
-                    {#each who as s (s.id)}<li class:me={s.me}><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.me ? t("You (read up to here)") : s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
+                    {#each who as s (s.id)}<li class:me={s.me}><Avatar name={s.name} size={20} round src={s.avatar} /><span class="who">{s.me ? t(priv ? "You (read up to here, private)" : "You (read up to here)") : s.name}</span>{#if s.ts}<time>{fmt(s.ts)}</time>{/if}</li>{/each}
                   </ul>
                 {/if}
               </div>
@@ -929,7 +930,7 @@
   .seen-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 999px; color: inherit; } .seen-btn:hover { background: var(--tile); }
   .stack { display: inline-flex; } .stack .sa { display: inline-flex; margin-left: -5px; } .stack .sa:first-child { margin-left: 0; }
   /* My own read position: set a little apart and dimmed, so it is not read as someone else. */
-  .stack .sa.me { margin-left: 4px; } .stack .sa.me:first-child { margin-left: 0; } .stack .sa.me :global(.wrap) { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--muted); } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
+  .stack .sa.me.priv { opacity: .6; } .stack .sa.me.priv :global(.wrap) { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--muted); outline: 1px dashed var(--muted); outline-offset: 2px; } .stack .sa.me { margin-left: 4px; } .stack .sa.me:first-child { margin-left: 0; } .stack .sa.me :global(.wrap) { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--muted); } .stack :global(.wrap) { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; }
   .seen-list { position: absolute; z-index: 9; right: 0; top: calc(100% + 4px); min-width: 200px; max-height: 240px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; color: var(--text); }
   .seen-list.up { top: auto; bottom: calc(100% + 4px); } .seen-list.start { right: auto; left: 0; }
   .seen-list { max-width: min(320px, calc(100vw - 24px)); box-sizing: border-box; }
