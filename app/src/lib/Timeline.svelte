@@ -100,6 +100,7 @@
     }),
   )
 
+  const newestId = $derived(rows.at(-1)?.m.id)
   // ---- Keeping the reader's place ----
   // Rows come and go above the view all the time: a page of history arrives, a window of drawn rows moves, a picture or
   // a reaction changes a row's height. The browser's own scroll anchoring is off (`overflow-anchor: none`): it does not
@@ -946,6 +947,10 @@
                   </ul>
                 {/if}
               </div>
+            {:else if m.id === newestId}
+              <!-- Room for the readers' line the newest message gets a moment after it arrives (mine, once read): without it the line
+                   pushed the whole list up by its height, late, and the messages seemed to jump. -->
+              <div class="seen-room" aria-hidden="true"></div>
             {/if}
             {#if Object.keys(m.reactions).length}
               <div class="reacts">{#each Object.entries(m.reactions) as [k, n] (k)}
@@ -1112,6 +1117,7 @@
   .pinned { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
   /* A message that follows another from the same sender has no name line: its pinned and saved marks get a line of their own. */
   .marks { display: flex; gap: 8px; line-height: 16px; }
+  .seen-room { height: 20px; margin-top: 3px; } /* the room .seen takes, kept free (not .seen itself: it is what finds the readers' line) */
   .seen { position: relative; display: flex; justify-content: flex-end; margin-top: 3px; padding-right: 4px; font-size: 11px; color: var(--muted); }
   .seen-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 999px; color: inherit; } .seen-btn:hover { background: var(--tile); }
   .stack { display: inline-flex; } .stack .sa { display: inline-flex; margin-left: -5px; } .stack .sa:first-child { margin-left: 0; }

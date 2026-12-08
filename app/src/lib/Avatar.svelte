@@ -1,16 +1,22 @@
 <script lang="ts">
   import { t } from './i18n.svelte'
   import { initials, tone } from './ui.svelte'
-  import { thumb } from './media'
+  import { thumb, thumbNow } from './media'
   let { name, size = 36, round = false, src, presence }: { name: string; size?: number; round?: boolean; src?: string; presence?: 'online' | 'unavailable' | 'offline' } = $props()
   let url = $state<string>()
+  // Redone only when the picture itself changes. The effect also runs whenever the message list is rebuilt (the prop is read
+  // through reactive objects), and starting over each time took the image out for a frame: the avatars blinked and the
+  // rows around them moved by a pixel or two. A picture already fetched is drawn at once.
+  let wanted = ''
   $effect(() => {
     const mxc = src
-    url = undefined
-    if (!mxc) return
-    let live = true
-    thumb(mxc, size).then((u) => { if (live) url = u }, () => {})
-    return () => { live = false }
+    const key = `${mxc ?? ''}|${size}`
+    if (key === wanted) return
+    wanted = key
+    const now = mxc ? thumbNow(mxc, size) : undefined
+    url = now
+    if (!mxc || now) return
+    thumb(mxc, size).then((u) => { if (wanted === key) url = u }, () => {})
   })
   const label = $derived(presence === 'online' ? t('Online') : presence === 'unavailable' ? t('Away') : presence === 'offline' ? t('Offline') : '')
 </script>
