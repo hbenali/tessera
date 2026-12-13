@@ -30,7 +30,7 @@ export function shouldPost(framed: boolean, origin: string, allowed: string[]): 
 }
 
 // "@localpart:server", bounded: it is the one thing a direct chat reveals.
-const MATRIX_ID = /^@[^\s:@]{1,255}:[^\s:@]{1,255}$/
+const MATRIX_ID = /^@[^\s:@]{1,255}:[^\s@]{1,255}$/ // the server part may carry a port
 
 /** Who the open conversation is with. A direct chat gives its one other person; any other room, or a direct chat that is not one-to-one, is a group and gives nobody. */
 export function participants(room: string | null, isDM: boolean, self: string, members: string[]): Participants {

@@ -35,6 +35,10 @@ it('a direct chat with one other person gives that person and nothing else', () 
   expect(participants('room', true, me, ['@jane:chat.example'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example'] })
 })
 
+it('a server name with a port is still a person', () => {
+  expect(participants('room', true, me, ['@jane:chat.example:8448'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example:8448'] })
+})
+
 it('a direct chat that is not one-to-one is a group, and sends no ids', () => {
   expect(participants('room', true, me, [me])).toEqual({ kind: 'group', partners: [] }) // the other person left
   expect(participants('room', true, me, [me, '@a:s', '@b:s'])).toEqual({ kind: 'group', partners: [] })
