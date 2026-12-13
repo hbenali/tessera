@@ -238,14 +238,14 @@
           <button role="menuitem" onclick={() => chat.addAccount()}><Icon name="plus" size={14} />{t("Add an account")}</button>
           <div class="sep" role="separator"></div>
           <button role="menuitem" onclick={() => { status = false; ui.modal = 'saved' }}><Icon name="bookmark" size={14} />{t("Saved messages")}</button>
-          <button role="menuitem" onclick={() => { status = false; ui.modal = 'settings' }}><Icon name="sliders" size={14} />{t("Profile and settings")}</button>
+          <button role="menuitem" onclick={() => { status = false; ui.modal = 'settings' }}><Icon name="gear" size={14} />{t("Profile and settings")}</button>
         </div>
       {/if}
     </div>
     <button class="icon-btn" onclick={() => (ui.modal = 'saved')} aria-label={t('Saved messages')} title={t('Saved messages')}><Icon name="bookmark" /></button>
     <button class="icon-btn" onclick={() => ui.open('explore')} aria-label={t('Explore public rooms')} title={t('Explore public rooms')}><Icon name="users" /></button>
     <button class="icon-btn" onclick={() => ui.open('join')} aria-label={t('Join a room by address')} title={t('Join a room')}><Icon name="hash" /></button>
-    <button class="icon-btn" onclick={() => (ui.modal = 'settings')} aria-label={t('Settings')} title={t('Settings')}><Icon name="sliders" /></button>
+    <button class="icon-btn" onclick={() => (ui.modal = 'settings')} aria-label={t('Settings')} title={t('Settings')}><Icon name="gear" /></button>
   </footer>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   {#if !rail}<div class="resize" role="separator" aria-orientation="vertical" aria-label={t('Resize the room list')} aria-valuenow={L.width} aria-valuemin={WIDTH.min} aria-valuemax={WIDTH.max} tabindex="0" onpointerdown={startResize} onkeydown={resizeKey} ondblclick={() => ui.setList({ width: WIDTH.dflt })}></div>{/if}
