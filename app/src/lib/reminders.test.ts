@@ -24,6 +24,9 @@ describe('reminders', () => {
     expect(parseReminders({ items: 'x' })).toEqual([])
   })
 
+  it('keeps a reminder in a room whose id has no server part (room version 12)', () => {
+    expect(parseReminders({ items: [{ room: '!rH8J6zfKV0vmPqpwEb-SHI4gUfY10U2rVFgDSkmkLOE', event: '$e', due: 5 }] })).toHaveLength(1)
+  })
   it('holds at most a bounded number', () => {
     const items = Array.from({ length: MAX_REMINDERS + 50 }, (_, i) => ({ room: R, event: `$e${i}`, due: 1000 + i }))
     expect(parseReminders({ items })).toHaveLength(MAX_REMINDERS)

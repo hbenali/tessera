@@ -1,6 +1,7 @@
 // Saved messages: a private list of messages you want to find again, kept in your account data so it follows you
 // between devices. Only the room and event ids are stored, never any text: account data is not end-to-end encrypted,
 // and the messages may be. SDK-free and pure.
+import { ROOM_ID } from './ids'
 
 export interface Saved {
   room: string
@@ -12,7 +13,6 @@ export interface Saved {
 export const SAVED_TYPE = 'ovh.hbenali.tessera.saved'
 export const MAX_SAVED = 500
 
-const ROOM_ID = /^![^\s:]{1,255}:[^\s]{1,255}$/
 const EVENT_ID = /^\$[^\s]{1,255}$/
 
 /** From the account data: well-formed entries only, newest first, no repeats, at most 500. */

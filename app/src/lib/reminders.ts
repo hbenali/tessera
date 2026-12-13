@@ -1,6 +1,7 @@
 // Reminders: "remind me about this message" at a time. Like saved messages, the list is account data so it follows you
 // between devices, and holds only the room id, event id and due time, never text (account data is not end-to-end
 // encrypted). A reminder fires in whichever Tessera is open when it is due, or at the next start if none was. SDK-free.
+import { ROOM_ID } from './ids'
 
 export interface Reminder {
   room: string
@@ -14,7 +15,6 @@ export const MAX_REMINDERS = 200
 /** Year 2200: anything later is not a real reminder. */
 const LATEST = 7_258_118_400_000
 
-const ROOM_ID = /^![^\s:]{1,255}:[^\s]{1,255}$/
 const EVENT_ID = /^\$[^\s]{1,255}$/
 
 /** From the account data: well-formed entries only, soonest first, one per message, at most 200. */
