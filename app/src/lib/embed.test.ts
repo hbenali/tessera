@@ -31,12 +31,12 @@ it('reads the allowed origins from a setting, keeping only http(s) origins', () 
 })
 
 it('a direct chat with one other person gives that person and nothing else', () => {
-  expect(participants('room', true, me, [me, '@jane:chat.example'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example'] })
-  expect(participants('room', true, me, ['@jane:chat.example'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example'] })
+  expect(participants('room', true, me, [me, '@jane:chat.example'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example'], room: 'room' })
+  expect(participants('room', true, me, ['@jane:chat.example'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example'], room: 'room' })
 })
 
 it('a server name with a port is still a person', () => {
-  expect(participants('room', true, me, ['@jane:chat.example:8448'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example:8448'] })
+  expect(participants('room', true, me, ['@jane:chat.example:8448'])).toEqual({ kind: 'dm', partners: ['@jane:chat.example:8448'], room: 'room' })
 })
 
 it('a direct chat that is not one-to-one is a group, and sends no ids', () => {
@@ -79,13 +79,16 @@ it('a group with nobody else, too many people or an odd room id names nobody', (
   expect(participants('!r'.padEnd(300, 'x'), false, me, [], G(['@a:s']))).toEqual({ kind: 'group', partners: [] })
 })
 
-it('a direct chat never reports a room or a name', () => {
-  expect(participants('!r:s', true, me, [me, '@a:s'], G(['@a:s'], 'Jane'))).toEqual({ kind: 'dm', partners: ['@a:s'] })
+it('a direct chat reports its room but never a name', () => {
+  expect(participants('!r:s', true, me, [me, '@a:s'], G(['@a:s'], 'Jane'))).toEqual({ kind: 'dm', partners: ['@a:s'], room: '!r:s' })
+  expect(participants('a room', true, me, [me, '@a:s'])).toEqual({ kind: 'group', partners: [] }) // an odd room id: nobody is named
 })
 
 it('a room name is cleaned for a call title', () => {
   expect(cleanTitle('  Project\u0000 X \n\t Team  ')).toBe('Project X Team')
   expect(cleanTitle('x'.repeat(300))).toHaveLength(100)
   expect(cleanTitle(undefined)).toBe('')
+  expect(cleanTitle('a'.repeat(99) + ' b')).toBe('a'.repeat(99)) // cut at a space: no trailing space
+  expect(cleanTitle('CEO\u202e urgent\u200b!')).toBe('CEO urgent!') // bidi and zero-width characters out
   expect(participants('!r:s', false, me, [], G(['@a:s'], '\u0007\u0007'))).toMatchObject({ title: 'Tessera' })
 })
