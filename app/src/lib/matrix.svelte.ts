@@ -599,7 +599,8 @@ class Chat {
     switching = true
     try {
       // A renewal under way for this account (in the background until now) spends the refresh token: take the new one it saves.
-      await watchers.get(userId)?.settled()
+      const w = watchers.get(userId)
+      if (w?.renewalPending) await w.settled() // only then: a switch that yields first lets the page's own route handling run in between
       const fresh = readAccounts().find((x) => x.userId === userId) ?? a
       // The open account may still be starting (its encryption store opening): let it finish before stopping it.
       if (starting) await starting.catch(() => {})
@@ -861,6 +862,11 @@ class Chat {
 
   get active(): RoomItem | undefined {
     return this.rooms.find((r) => r.id === this.activeRoom)
+  }
+
+  /** The people who have joined a room (not those only invited). */
+  joinedIdsOf(roomId: string): string[] {
+    return (this.client?.getRoom(roomId)?.getMembers() ?? []).filter((m) => m.membership === 'join').map((m) => m.userId)
   }
 
   /** Everyone in a room, joined or invited (a direct chat is still one-to-one while the other person has not accepted yet). */

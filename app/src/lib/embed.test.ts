@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { embedderOrigin, parseOrigins, participants, shouldPost } from './embed'
+import { MAX_GROUP, cleanTitle, embedderOrigin, parseOrigins, participants, shouldPost } from './embed'
 
 const HOST = 'https://host.example'
 const ALLOWED = [HOST]
@@ -57,4 +57,35 @@ it('no room open is none', () => {
 it('a malformed partner id is not sent', () => {
   expect(participants('room', true, me, ['not an id'])).toEqual({ kind: 'group', partners: [] })
   expect(participants('room', true, me, ['@a:s'.padEnd(600, 'x')])).toEqual({ kind: 'group', partners: [] })
+})
+
+const G = (joined: string[], title = 'Team') => ({ joined, title })
+
+it('a group gives its room, its name and its other joined members', () => {
+  expect(participants('!r:s', false, me, [me, '@a:s', '@b:s'], G([me, '@a:s', '@b:s'], 'Project X'))).toEqual({ kind: 'group', partners: ['@a:s', '@b:s'], room: '!r:s', title: 'Project X' })
+})
+
+it('a group names only joined members, never twice, never itself, never a malformed id', () => {
+  const r = participants('!r:s', false, me, [], G([me, '@a:s', '@a:s', 'not an id', '@b:s']))
+  expect(r.partners).toEqual(['@a:s', '@b:s'])
+})
+
+it('a group with nobody else, too many people or an odd room id names nobody', () => {
+  expect(participants('!r:s', false, me, [], G([me]))).toEqual({ kind: 'group', partners: [] })
+  const many = Array.from({ length: MAX_GROUP + 1 }, (_, i) => `@u${i}:s`)
+  expect(participants('!r:s', false, me, [], G(many))).toEqual({ kind: 'group', partners: [] })
+  expect(participants('!r:s', false, me, [], G(many.slice(0, MAX_GROUP))).partners).toHaveLength(MAX_GROUP)
+  expect(participants('a room', false, me, [], G(['@a:s']))).toEqual({ kind: 'group', partners: [] })
+  expect(participants('!r'.padEnd(300, 'x'), false, me, [], G(['@a:s']))).toEqual({ kind: 'group', partners: [] })
+})
+
+it('a direct chat never reports a room or a name', () => {
+  expect(participants('!r:s', true, me, [me, '@a:s'], G(['@a:s'], 'Jane'))).toEqual({ kind: 'dm', partners: ['@a:s'] })
+})
+
+it('a room name is cleaned for a call title', () => {
+  expect(cleanTitle('  Project\u0000 X \n\t Team  ')).toBe('Project X Team')
+  expect(cleanTitle('x'.repeat(300))).toHaveLength(100)
+  expect(cleanTitle(undefined)).toBe('')
+  expect(participants('!r:s', false, me, [], G(['@a:s'], '\u0007\u0007'))).toMatchObject({ title: 'Tessera' })
 })

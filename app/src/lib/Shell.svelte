@@ -41,7 +41,7 @@
   $effect(() => {
     const room = chat.activeRoom
     void chat.members // the open room's people changed: look again
-    report(participants(room, !!chat.active?.isDM, chat.userId, room ? chat.memberIdsOf(room) : []))
+    report(participants(room, !!chat.active?.isDM, chat.userId, room ? chat.memberIdsOf(room) : [], room ? { joined: chat.joinedIdsOf(room), title: chat.active?.name ?? '' } : undefined))
   })
   // The count on the installed app's icon (where the browser supports it): rooms that notify me, not muted ones.
   const badge = $derived(badgeCount(chat.rooms) + chat.othersUnread)

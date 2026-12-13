@@ -54,8 +54,12 @@ describe('framed by a named page', () => {
     assert.equal((await msgs()).at(-1).o, new URL(server.url).origin) // from Tessera's own origin
     await f.getByRole('button', { name: /e2e room/ }).first().click()
     await page.waitForFunction(() => window.__msgs.at(-1)?.d.kind === 'group')
-    assert.deepEqual((await last(msgs)).partners, []) // a group sends nobody
-    for (const m of await msgs()) assert.deepEqual(Object.keys(m.d).sort(), ['kind', 'partners', 'source', 'type']) // no names, texts or room ids
+    assert.deepEqual(await last(msgs), { source: 'tessera-embed', type: 'participants', kind: 'group', partners: [data.bob.id], room: data.room, title: 'e2e room' }) // a group gives its room, its name and its other joined members
+    for (const m of await msgs()) {
+      const keys = Object.keys(m.d).sort()
+      // a direct chat or no room sends neither a room id nor a name; texts never leave
+      assert.deepEqual(keys, m.d.kind === 'group' ? ['kind', 'partners', 'room', 'source', 'title', 'type'] : ['kind', 'partners', 'source', 'type'])
+    }
     await page.close()
   })
 
