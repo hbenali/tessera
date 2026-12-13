@@ -23,6 +23,7 @@
   import { RAIL_WIDTH } from './listprefs'
   import { applyBadge, badgeCount } from './badge'
   import { pageTitle } from './pagetitle'
+  import { createReporter, participants } from './embed'
   import { isStandalone } from './installhelp'
   import { dropLink } from './shortcuts'
   import { parseMatrixTo } from './matrixuri'
@@ -34,6 +35,13 @@
   $effect(() => {
     // The unread count stays first: the Tessera extension for eXo reads it from the start of the title.
     document.title = pageTitle(unread, chat.active?.name, isStandalone())
+  })
+  // Framed by a page this build names only (see embed.ts): tell it who the open conversation is with, so it can offer a call.
+  const report = createReporter()
+  $effect(() => {
+    const room = chat.activeRoom
+    void chat.members // the open room's people changed: look again
+    report(participants(room, !!chat.active?.isDM, chat.userId, room ? chat.memberIdsOf(room) : []))
   })
   // The count on the installed app's icon (where the browser supports it): rooms that notify me, not muted ones.
   const badge = $derived(badgeCount(chat.rooms) + chat.othersUnread)

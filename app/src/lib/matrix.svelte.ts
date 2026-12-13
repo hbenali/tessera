@@ -863,6 +863,11 @@ class Chat {
     return this.rooms.find((r) => r.id === this.activeRoom)
   }
 
+  /** Everyone in a room, joined or invited (a direct chat is still one-to-one while the other person has not accepted yet). */
+  memberIdsOf(roomId: string): string[] {
+    return (this.client?.getRoom(roomId)?.getMembers() ?? []).filter((m) => m.membership === 'join' || m.membership === 'invite').map((m) => m.userId)
+  }
+
   /** Put the open room in the address bar so it can be bookmarked, shared and reached with Back. */
   private pushRoute(r: Route) {
     const h = format(r)
