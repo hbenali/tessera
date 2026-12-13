@@ -207,6 +207,8 @@ self.addEventListener('message', (e) => {
   if (d?.type === 'stream') e.ports[0]?.postMessage(openStream(d) ? 'ok' : 'refused')
   if (d?.type === 'stream-end' && typeof d.id === 'string') streams.delete(d.id)
   if (d?.type === 'stream-clear') streams.clear()
+  // An OpenID Connect access token lasts minutes: when the page renews it, the streams that carry the old one follow.
+  if (d?.type === 'stream-token' && typeof d.from === 'string' && typeof d.to === 'string' && d.to && d.to.length <= 4096) for (const s of streams.values()) if (s.token === d.from) s.token = d.to
   const who = typeof d?.user_id === 'string' ? d.user_id : undefined
   if (d?.type === 'read' && typeof d.room_id === 'string' && typeof d.event_id === 'string') e.waitUntil(readEvent(d.room_id, d.event_id, who).catch(() => {}))
   if (d?.type === 'reply' && typeof d.room_id === 'string' && typeof d.text === 'string') e.waitUntil(replyEvent(d.room_id, typeof d.event_id === 'string' ? d.event_id : undefined, d.text, who).catch(() => {}))

@@ -764,4 +764,12 @@ export const fr: Record<string, string> = {
   'In this room': 'Dans ce salon',
   'Unread messages in your other accounts': 'Messages non lus dans vos autres comptes',
   'Share from': 'Partager depuis',
+  'Opening the sign-in page…': 'Ouverture de la page de connexion…',
+  'This homeserver signs you in on its own page.': 'Ce serveur vous connecte sur sa propre page.',
+  'Your account': 'Votre compte',
+  'Your homeserver signs you in on its own page, so your password, email addresses and the account itself are managed there.': 'Votre serveur vous connecte sur sa propre page : votre mot de passe, vos adresses e-mail et le compte lui-même s’y gèrent.',
+  'Manage your account': 'Gérer votre compte',
+  'Your homeserver signs you in on its own page: sign other sessions out there.': 'Votre serveur vous connecte sur sa propre page : déconnectez-y les autres sessions.',
+  'Manage sessions': 'Gérer les sessions',
+  'Your homeserver needs you to approve this on its own page first. Open "Manage your account" in the Account tab, approve resetting your encryption identity there, then set up again.': 'Votre serveur doit d’abord que vous approuviez cela sur sa propre page. Ouvrez « Gérer votre compte » dans l’onglet Compte, approuvez-y la réinitialisation de votre identité de chiffrement, puis recommencez la configuration.',
 }

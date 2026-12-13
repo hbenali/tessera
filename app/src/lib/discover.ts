@@ -1,9 +1,12 @@
 import { thisDeviceName } from './devicename'
+import { fetchAuthMetadata, type OidcMeta } from './oidc'
 /** Homeserver discovery and login options, without the (large) Matrix SDK. */
 export interface LoginOptions {
   baseUrl: string
   password: boolean
   sso: { id: string; name: string }[]
+  /** The homeserver hands sign-in to an OpenID Connect provider (the Matrix Authentication Service). */
+  oidc?: OidcMeta
 }
 
 const withTimeout = (ms: number) => AbortSignal.timeout(ms)
@@ -24,13 +27,19 @@ export async function discover(server: string): Promise<string> {
 
 export async function loginOptions(server: string): Promise<LoginOptions> {
   const baseUrl = await discover(server)
-  const res = await fetch(`${baseUrl}/_matrix/client/v3/login`, { signal: withTimeout(8000) })
-  const flows: { type: string; identity_providers?: { id: string; name: string }[] }[] = (await res.json()).flows ?? []
+  const oidcAsked = fetchAuthMetadata(baseUrl)
+  type Flow = { type: string; identity_providers?: { id: string; name: string }[] }
+  const flows: Flow[] = await fetch(`${baseUrl}/_matrix/client/v3/login`, { signal: withTimeout(8000) })
+    .then(async (r) => ((await r.json()).flows ?? []) as Flow[])
+    .catch(async (e) => { if (await oidcAsked) return [] as Flow[]; throw e }) // a provider-run server may not serve /login at all
+  const oidc = await oidcAsked
   const sso = flows.find((f) => f.type === 'm.login.sso')
   return {
     baseUrl,
-    password: flows.some((f) => f.type === 'm.login.password'),
-    sso: sso ? (sso.identity_providers?.length ? sso.identity_providers : [{ id: '', name: 'Single sign-on' }]) : [],
+    // a provider-run homeserver has no password login of its own, whatever the flow list still says
+    password: !oidc && flows.some((f) => f.type === 'm.login.password'),
+    oidc,
+    sso: oidc ? [] : sso ? (sso.identity_providers?.length ? sso.identity_providers : [{ id: '', name: 'Single sign-on' }]) : [],
   }
 }
 

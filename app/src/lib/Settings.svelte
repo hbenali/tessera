@@ -214,9 +214,9 @@
         <button class="btn" disabled={security.busy || !recovery}>{t("Restore")}</button>
       </form>
       <h3 class="label">{t("First time: set up encryption")}</h3>
-      <form onsubmit={(e) => { e.preventDefault(); security.setup(password); password = '' }}>
-        <input type="password" bind:value={password} placeholder={t("Account password")} autocomplete="current-password" />
-        <button class="btn" disabled={security.busy || !password}>{t("Set up")}</button>
+      <form onsubmit={(e) => { e.preventDefault(); security.setup(password, chat.oidc); password = '' }}>
+        {#if !chat.oidc}<input type="password" bind:value={password} placeholder={t("Account password")} autocomplete="current-password" />{/if}
+        <button class="btn" disabled={security.busy || (!chat.oidc && !password)}>{t("Set up")}</button>
       </form>
     {/if}
     {#if security.message}<div class="err" role="alert">{security.message}</div>{/if}

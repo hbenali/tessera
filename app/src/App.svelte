@@ -13,21 +13,26 @@
   let shellLoad: ReturnType<typeof shell> | undefined
   const shellOnce = () => (shellLoad ??= shell())
 
-  // Resume a saved session, or finish an SSO redirect that landed with ?loginToken=.
-  const resuming = (() => {
+  // Resume a saved session, or finish an SSO redirect that landed with ?loginToken=, or an OpenID Connect one with ?code=&state=.
+  const started = (() => {
     try {
-      return !!localStorage.getItem('tessera.session') || new URL(location.href).searchParams.has('loginToken')
+      const q = new URL(location.href).searchParams
+      return !!localStorage.getItem('tessera.session') || q.has('loginToken') || (q.has('state') && (q.has('code') || q.has('error')))
     } catch {
       return false
     }
   })()
-  if (resuming) {
+  let resuming = $state(started)
+  // A sign-in that came back with an error: show the sign-in page with what went wrong, not a skeleton for good.
+  let failure = $state('')
+  if (started) {
     // The app shell downloads alongside the Matrix SDK instead of after it, so a returning user waits for the slower of the two.
     shellOnce()
     load().then(async ({ chat }) => {
-      const handled = await chat.finishSso()
+      const handled = (await chat.finishSso()) || (await chat.finishOidc())
       const saved = chat.loadSession()
       if (!handled && saved) chat.start(saved)
+      else if (handled && !chat.userId) { failure = chat.error; resuming = false }
     })
   }
   const loggedIn = $derived(!!mod?.chat.userId)
@@ -47,7 +52,7 @@
     <div class="boot" role="alert">{t('Tessera could not load.')} <button onclick={() => location.reload()}>{t('Reload')}</button></div>
   {/await}
 {:else if !resuming}
-  <Login {load} />
+  <Login {load} notice={failure} />
 {:else}
   <Skeleton />
 {/if}

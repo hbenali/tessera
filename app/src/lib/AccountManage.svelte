@@ -30,6 +30,11 @@
   }
 </script>
 
+{#if chat.oidc}
+  <h3 class="label">{t('Your account')}</h3>
+  <p class="hint">{t("Your homeserver signs you in on its own page, so your password, email addresses and the account itself are managed there.")}</p>
+  {#if chat.providerUrl()}<a class="btn ghost" href={chat.providerUrl()} target="_blank" rel="noopener noreferrer">{t('Manage your account')}</a>{/if}
+{:else}
 <h3 class="label">{t('Change password')}</h3>
 <form onsubmit={change}>
   <label>{t('Current password')}<input type="password" bind:value={current} autocomplete="current-password" required /></label>
@@ -55,9 +60,11 @@
 {:else}
   <button class="btn ghost" onclick={() => (danger = true)}>{t('Deactivate account…')}</button>
 {/if}
+{/if}
 {#if err}<p class="e" role="alert">{err}</p>{:else if msg}<p class="okm" role="status">{msg}</p>{/if}
 
 <style>
+  a.btn { display: inline-block; text-decoration: none; }
   form { display: grid; gap: 8px; } label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 6px; } form label { margin-top: 0; }
   input:not([type=checkbox]) { font: inherit; color: var(--text); background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
   .chk { display: flex; align-items: center; gap: 8px; } ul { list-style: none; margin: 0; padding: 0; } li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; } .sm { padding: 3px 10px; }

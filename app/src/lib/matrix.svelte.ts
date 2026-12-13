@@ -35,6 +35,7 @@ import { canBan, canKick, canRedactOthers, canSetLevel, canSetState, levelOf, wi
 import * as sdk from 'matrix-js-sdk'
 import { security } from './security.svelte'
 import { discover } from './discover'
+import { accountUrl, exchangeCode, readCallback, whoami } from './oidc'
 import { setOriginalLoader, setThumbLoader } from './media'
 import { thisDeviceName } from './devicename'
 import type { Pusher } from './pushdevices'
@@ -67,6 +68,10 @@ export interface Session {
   accessToken: string
   userId: string
   deviceId: string
+  clientId?: string
+  tokenEndpoint?: string
+  refreshToken?: string
+  expiresAt?: number
 }
 
 export interface Msg {
@@ -300,6 +305,52 @@ class Chat {
     return true
   }
 
+  /** Finish an OpenID Connect sign-in if the URL is the provider's way back (?code=&state=). Returns true when handled. */
+  async finishOidc(): Promise<boolean> {
+    let cb: ReturnType<typeof readCallback>
+    try { cb = readCallback(location.href) } catch { return false }
+    if (!cb) return false
+    const url = new URL(location.href)
+    for (const k of ['code', 'state', 'error', 'error_description', 'iss']) url.searchParams.delete(k)
+    history.replaceState(null, '', url.pathname + url.search + url.hash)
+    if ('error' in cb) { this.error = cb.error; return true }
+    try {
+      const tok = await exchangeCode(cb)
+      const who = await whoami(cb.pending.baseUrl, tok.accessToken)
+      const session: Session = { baseUrl: cb.pending.baseUrl, accessToken: tok.accessToken, userId: who.userId, deviceId: who.deviceId, clientId: cb.pending.clientId, tokenEndpoint: cb.pending.meta.token_endpoint, refreshToken: tok.refreshToken, expiresAt: tok.expiresAt }
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+      await this.start(session)
+    } catch (e) {
+      this.error = friendlyError(e)
+    }
+    return true
+  }
+
+  /** Signed in through the homeserver's provider: its own page manages passwords, sessions and the account itself. */
+  oidc = $state(false)
+  /** A link to the provider's account page (for an action such as the session list), once known. */
+  private accountPage = $state<string | undefined>()
+  providerUrl(action?: string): string | undefined {
+    return accountUrl({ account_management_uri: this.accountPage }, action)
+  }
+
+  /** The SDK renewed the tokens of an OpenID Connect session: every place that holds the old ones must take the new. */
+  private tokensRenewed(s: Session, old: string, next: { accessToken: string; refreshToken?: string; expiry?: Date }) {
+    const renewed: Session = { ...s, accessToken: next.accessToken, refreshToken: next.refreshToken ?? s.refreshToken, expiresAt: next.expiry?.getTime() }
+    const saved = readAccounts()
+    if (!saved.some((x) => x.userId === s.userId)) return // signed out meanwhile: never bring a dead account back
+    saveAccounts(upsert(saved, renewed))
+    try {
+      const cur = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null
+      if (cur?.userId === s.userId) localStorage.setItem(SESSION_KEY, JSON.stringify({ ...cur, ...renewed }))
+    } catch { /* the saved account above is what a restart reads next */ }
+    // the service worker answers pushes and streams video with the token it was given
+    navigator.serviceWorker?.controller?.postMessage({ type: 'stream-token', from: old, to: next.accessToken })
+    void hasPushSession(s.userId).then((on) => on && storePushSession({ baseUrl: s.baseUrl, accessToken: next.accessToken, userId: s.userId })).catch(() => {})
+    s.accessToken = next.accessToken
+    if (next.refreshToken) s.refreshToken = next.refreshToken
+  }
+
   /** Start with a session made elsewhere (sign-up). */
   async adopt(session: Session) {
     this.error = ''
@@ -382,11 +433,16 @@ class Chat {
       accessToken: s.accessToken,
       userId: s.userId,
       deviceId: s.deviceId,
+      // an OpenID Connect session: the SDK renews the short-lived access token with the refresh token, and revokes both on sign-out
+      ...(s.clientId && s.refreshToken ? { oauthClientId: s.clientId, refreshToken: s.refreshToken, onTokenRefresh: (n: { accessToken: string; refreshToken?: string; expiry?: Date }) => this.tokensRenewed(s, s.accessToken, n) } : {}),
       store,
       cryptoCallbacks: security.callbacks,
       verificationMethods: ['m.sas.v1', 'm.qr_code.scan.v1', 'm.qr_code.show.v1', 'm.reciprocate.v1'],
     })
     this.client = client
+    this.oidc = !!s.clientId
+    this.accountPage = undefined
+    if (s.clientId) client.getAuthMetadata().then((m) => { if (this.client === client) this.accountPage = m.account_management_uri }, () => {})
     await store.startup()
     await client.initRustCrypto({ cryptoDatabasePrefix: `tessera-crypto-${s.userId}` })
     security.attach(client)
@@ -535,13 +591,16 @@ class Chat {
     if (calls.active && calls.active.phase !== 'ended') { this.error = t('End the call before switching accounts.'); return }
     switching = true
     try {
+      // A renewal under way for this account (in the background until now) spends the refresh token: take the new one it saves.
+      await watchers.get(userId)?.settled()
+      const fresh = readAccounts().find((x) => x.userId === userId) ?? a
       // The open account may still be starting (its encryption store opening): let it finish before stopping it.
       if (starting) await starting.catch(() => {})
       this.teardown()
-      localStorage.setItem(SESSION_KEY, JSON.stringify(a))
+      localStorage.setItem(SESSION_KEY, JSON.stringify(fresh))
       history.replaceState(null, '', location.pathname + location.search + hash)
       this.reset()
-      await this.start(a)
+      await this.start(fresh)
     } catch {
       // Half started (its store or encryption would not open): the page starts again on that account, from scratch.
       location.reload()
@@ -616,6 +675,15 @@ class Chat {
         update: (u) => { if (watchers.get(a.userId) === w) this.others[a.userId] = u },
         fresh: (list) => { if (watchers.get(a.userId) === w) void this.notifyOther(w, list) },
         ended: () => { if (watchers.get(a.userId) === w && a.userId !== this.userId) this.otherEnded(a.userId) },
+        // saved even if this watcher was let go meanwhile (a switch): the old refresh token is spent. Never re-adds a removed account.
+        renewed: (n) => {
+          const cur = readAccounts()
+          if (!cur.some((x) => x.userId === n.userId)) return
+          saveAccounts(upsert(cur, n)); this.accounts = readAccounts()
+          // the service worker answers this account's pushes with the token it was given
+          void hasPushSession(n.userId).then((on) => on && storePushSession({ baseUrl: n.baseUrl, accessToken: n.accessToken, userId: n.userId })).catch(() => {})
+        },
+        stored: () => readAccounts().find((x) => x.userId === a.userId),
       })
       watchers.set(a.userId, w)
       w.start()

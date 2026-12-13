@@ -764,4 +764,12 @@ export const de: Record<string, string> = {
   'In this room': 'In diesem Raum',
   'Unread messages in your other accounts': 'Ungelesene Nachrichten in deinen anderen Konten',
   'Share from': 'Teilen von',
+  'Opening the sign-in page…': 'Anmeldeseite wird geöffnet…',
+  'This homeserver signs you in on its own page.': 'Dieser Server meldet dich auf seiner eigenen Seite an.',
+  'Your account': 'Dein Konto',
+  'Your homeserver signs you in on its own page, so your password, email addresses and the account itself are managed there.': 'Dein Server meldet dich auf seiner eigenen Seite an; Passwort, E-Mail-Adressen und das Konto selbst verwaltest du dort.',
+  'Manage your account': 'Dein Konto verwalten',
+  'Your homeserver signs you in on its own page: sign other sessions out there.': 'Dein Server meldet dich auf seiner eigenen Seite an: Melde andere Sitzungen dort ab.',
+  'Manage sessions': 'Sitzungen verwalten',
+  'Your homeserver needs you to approve this on its own page first. Open "Manage your account" in the Account tab, approve resetting your encryption identity there, then set up again.': 'Dein Server verlangt zuerst deine Bestätigung auf seiner eigenen Seite. Öffne „Dein Konto verwalten“ im Tab Konto, bestätige dort das Zurücksetzen deiner Verschlüsselungsidentität und richte dann erneut ein.',
 }

@@ -31,6 +31,7 @@ The screenshots show a throwaway Synapse with made-up users.
 
 ## What works
 
+- **Sign in through the homeserver's provider (OIDC):** when the homeserver delegates sign-in to a provider (the Matrix Authentication Service, OpenID Connect with PKCE, as matrix.org does), the provider's own page: Tessera registers itself there once, signs you in, renews the short-lived access token with the refresh token (also for accounts in the background and for the service worker's pushes and video streams) and revokes it when you sign out. Passwords, email addresses, session sign-out and account deactivation are then managed on the provider's page (Settings links to it). Renewals go to the token endpoint saved at sign-in, and a tab that finds another tab already renewed uses its tokens. Limits: a background notification's text, Reply and Mark as read use the token saved when Tessera last ran, which lasts minutes, so for these accounts they work only while Tessera is open somewhere (otherwise the notification is generic and opens the room); two tabs open on the same account can still race on a renewal. Tested against a real Synapse with MAS; first-time encryption setup and the reset approval were not.
 - **Sign in:** password, or single sign-on when the homeserver offers it. Bare domains resolve through `.well-known`; the form starts on `matrix.org`.
 - **Room list:** ordered by the latest real message (not state changes), favourites on top and low-priority rooms last, with a choice of latest activity, attention first (mentions, then unread) or A to Z; each row previews the last message (sender named in rooms, not in direct chats, reply quotes hidden, photos, videos, voice messages, files, polls and actions described) and shows an unsent draft in red.
 - **Moderation and room settings:** click any member for a profile card with their role (Member, Moderator, Admin; you can only grant what you hold), Remove and Ban with a reason, and Ignore; banned people are listed with Unban; who can join (invite only, ask to join, public), who can read the history, turning on encryption (with a warning, it is permanent), and Report room to your server's administrators. Every control follows the room's power levels and is disabled or hidden when you may not use it.
@@ -113,6 +114,7 @@ npm run check    # svelte-check + tsc
 npm test         # vitest
 npm run build
 npm run e2e      # real Chrome against a local Synapse (see below)
+                 # OIDC_USER=… OIDC_PASSWORD=… with a Synapse that delegates to MAS also runs e2e/oidc.e2e.mjs (about 2 minutes)
 ```
 
 For local testing, run a Synapse (`matrixdotorg/synapse`) with the `rc_*` rate limits relaxed.

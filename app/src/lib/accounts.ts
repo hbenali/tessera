@@ -5,6 +5,13 @@ export interface Account {
   accessToken: string
   userId: string
   deviceId: string
+  /** Signed in through the homeserver's OpenID Connect provider: the client id it registered, and the token to renew with. */
+  clientId?: string
+  /** The provider's token endpoint as seen at sign-in: renewals go there and nowhere the homeserver might name later. */
+  tokenEndpoint?: string
+  refreshToken?: string
+  /** When the access token ends (ms since epoch). */
+  expiresAt?: number
   name?: string
   avatar?: string
 }

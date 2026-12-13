@@ -2,9 +2,10 @@
   import { t } from './i18n.svelte'
   import { SESSION_KEY, readAccounts } from './accounts'
   import { loginOptions, probeRegistration, registerAccount, startSso, type LoginOptions, type RegisterProbe } from './discover'
+  import { beginOidc } from './oidc'
   type Mod = typeof import('./matrix.svelte')
-  let { load }: { load: () => Promise<Mod> } = $props()
-  let error = $state('')
+  let { load, notice = '' }: { load: () => Promise<Mod>; notice?: string } = $props()
+  let error = $state(notice)
   // The public homeserver most people have an account on; remembered once you sign in somewhere else.
   const DEFAULT_SERVER = 'matrix.org'
   const remembered = (() => { try { return localStorage.getItem('tessera.server') } catch { return null } })()
@@ -69,6 +70,15 @@
     busy = false
   }
 
+  async function startOidc(create: boolean) {
+    if (!options?.oidc) return
+    error = ''; busy = true
+    try {
+      localStorage.setItem('tessera.server', server)
+      await beginOidc(options.baseUrl, options.oidc, create)
+    } catch (x) { error = x instanceof Error ? x.message : String(x); busy = false }
+  }
+
   async function submit(e: Event) {
     e.preventDefault()
     busy = true
@@ -93,7 +103,15 @@
       </div>
       {#if options.password}<div class="or"><span>{t('or use a password')}</span></div>{/if}
     {/if}
-    {#if mode === 'up'}
+    {#if options?.oidc}
+      <form onsubmit={(e) => { e.preventDefault(); void startOidc(false) }}>
+        <label>{t('Homeserver')}<input bind:value={server} oninput={probe} placeholder="matrix.example.org" required /></label>
+        {#if error}<div class="err" role="alert">{error}</div>{/if}
+        <button class="btn" disabled={busy}>{busy ? t('Opening the sign-in page…') : t('Continue')}</button>
+      </form>
+      <p class="lede small">{t('This homeserver signs you in on its own page.')}</p>
+      {#if options.oidc.prompts.includes('create')}<p class="switchmode">{t('New here?')} <button type="button" class="link" onclick={() => startOidc(true)}>{t('Create an account')}</button></p>{/if}
+    {:else if mode === 'up'}
       <form onsubmit={submitUp}>
         <label>{t('Homeserver')}<input bind:value={server} oninput={() => { probe(); signup = null; clearTimeout(upTimer); upTimer = setTimeout(chooseUp, 600) }} placeholder="matrix.example.org" required /></label>
         {#if signup && 'closed' in signup}<p class="err" role="alert">{signup.closed}</p>{/if}
@@ -117,7 +135,7 @@
       <button class="btn" disabled={busy}>{busy ? t('Signing in…') : t('Continue')}</button>
     </form>
     {/if}
-    {#if mode === 'in'}<p class="switchmode">{t("New here?")} <button type="button" class="link" onclick={chooseUp}>{t("Create an account")}</button></p>{/if}
+    {#if mode === 'in' && !options?.oidc}<p class="switchmode">{t("New here?")} <button type="button" class="link" onclick={chooseUp}>{t("Create an account")}</button></p>{/if}
   </section>
 </main>
 
@@ -132,5 +150,6 @@
   .or { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: 12px; } .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
   .btn { padding: 10px; margin-top: 4px; } .err { color: var(--danger); font-size: 13px; }
   .switchmode { margin: 16px 0 0; text-align: center; color: var(--muted); font-size: 13px; } .link { color: var(--accent); text-decoration: underline; }
+  .small { margin: 12px 0 0; font-size: 13px; }
   .goback { display: block; margin: -8px 0 12px; font-size: 13px; }
 </style>

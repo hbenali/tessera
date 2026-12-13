@@ -2,6 +2,7 @@
 // SDK-free and deliberately not /sync: a second sync on the same device would take its to-device messages (the room
 // keys of encrypted rooms) away from the account's real session. /notifications and /joined_rooms read without consuming.
 import type { Account } from './accounts'
+import { refreshAccount, type OidcTokens } from './oidc'
 
 export interface Notif {
   room: string
@@ -84,6 +85,10 @@ export interface WatchHooks {
   fresh(n: Notif[]): void
   /** The server says this session is gone (signed out elsewhere, or its token revoked). */
   ended(): void
+  /** An OpenID Connect account's tokens were renewed: save them, the old refresh token is spent. */
+  renewed?(a: Account): void
+  /** What is saved for this account now: another tab may have renewed it since this watcher took its copy. */
+  stored?(): Account | undefined
 }
 
 type Fetch = typeof fetch
@@ -97,7 +102,59 @@ export class Watcher {
   private joinedRooms: Promise<Set<string>> | null = null
   private names = new Map<string, Promise<string | undefined>>()
 
-  constructor(readonly account: Account, private hooks: WatchHooks, private every = 20_000, private fetcher: Fetch = (...a) => fetch(...a)) {}
+  account: Account
+  private renewing: Promise<boolean> | null = null
+
+  constructor(account: Account, private hooks: WatchHooks, private every = 20_000, private fetcher: Fetch = (...a) => fetch(...a), private refresher: (a: { tokenEndpoint?: string; clientId: string; refreshToken: string }) => Promise<OidcTokens> = refreshAccount) {
+    this.account = account
+  }
+
+  /**
+   * Renew an OpenID Connect account's short-lived access token (one renewal at a time: the provider rotates the refresh
+   * token, so a second use of the old one would sign the account out). False when there is nothing to renew with, the
+   * provider refused (the session is over), or it could not be reached (then the answer is a throw, to look again later).
+   */
+  private renew(): Promise<boolean> {
+    if (!this.account.clientId || !this.account.refreshToken) return Promise.resolve(false)
+    this.renewing ??= this.locked(() => this.renewNow())
+      .finally(() => { this.renewing = null })
+    return this.renewing
+  }
+
+  /** One renewal at a time across tabs too, where the browser can say so: the provider rotates refresh tokens. */
+  private locked<T>(run: () => Promise<T>): Promise<T> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+    return locks ? locks.request('tessera-renew-' + this.account.userId, run) : run()
+  }
+
+  /** Take what another tab saved, if its tokens are newer than this watcher's copy. */
+  private adoptStored(): boolean {
+    const s = this.hooks.stored?.()
+    if (!s || !s.refreshToken || s.refreshToken === this.account.refreshToken) return false
+    this.account = s
+    return true
+  }
+
+  private async renewNow(): Promise<boolean> {
+    if (this.adoptStored()) return true // another tab already renewed: its token is the one to use
+    const a = this.account
+    try {
+      const t = await this.refresher({ tokenEndpoint: a.tokenEndpoint, clientId: a.clientId!, refreshToken: a.refreshToken! })
+      this.account = { ...a, accessToken: t.accessToken, refreshToken: t.refreshToken ?? a.refreshToken, expiresAt: t.expiresAt }
+      this.hooks.renewed?.(this.account) // even when stopped meanwhile: the old refresh token is spent, the new one must be kept
+      return true
+    } catch (e) {
+      const status = (e as { status?: number })?.status
+      if (status !== 400 && status !== 401) throw e // unreachable: look again later
+      // refused: the token was spent. Unless another tab spent it for a newer one, the session is over.
+      return this.adoptStored()
+    }
+  }
+
+  /** Resolves when a renewal under way has finished (and saved its tokens). */
+  settled(): Promise<void> {
+    return (this.renewing ?? Promise.resolve(false)).then(() => {}, () => {})
+  }
 
   start() {
     this.stopped = false
@@ -120,11 +177,14 @@ export class Watcher {
   private running = false
   private again = false
 
-  private async get(path: string): Promise<unknown> {
+  private async get(path: string, renewed = false): Promise<unknown> {
     const res = await this.fetcher(this.account.baseUrl.replace(/\/+$/, '') + path, { headers: { Authorization: `Bearer ${this.account.accessToken}` }, cache: 'no-store' })
     const json = await res.json().catch(() => ({}))
     if (this.stopped) throw new Error('stopped') // a late answer for a watcher already let go says nothing
-    if (res.status === 401 && (json as { errcode?: string }).errcode === 'M_UNKNOWN_TOKEN' && !(json as { soft_logout?: boolean }).soft_logout) {
+    const unknownToken = res.status === 401 && (json as { errcode?: string }).errcode === 'M_UNKNOWN_TOKEN'
+    // an OpenID Connect access token expires after minutes: that is a renewal, not the end of the session
+    if (unknownToken && !renewed && this.account.refreshToken && (await this.renew())) return this.get(path, true)
+    if (unknownToken && !(json as { soft_logout?: boolean }).soft_logout) {
       this.stop()
       this.hooks.ended()
       throw new Error('signed out')

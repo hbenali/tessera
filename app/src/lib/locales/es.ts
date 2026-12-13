@@ -764,4 +764,12 @@ export const es: Record<string, string> = {
   'In this room': 'En esta sala',
   'Unread messages in your other accounts': 'Mensajes sin leer en tus otras cuentas',
   'Share from': 'Compartir desde',
+  'Opening the sign-in page…': 'Abriendo la página de inicio de sesión…',
+  'This homeserver signs you in on its own page.': 'Este servidor te inicia sesión en su propia página.',
+  'Your account': 'Tu cuenta',
+  'Your homeserver signs you in on its own page, so your password, email addresses and the account itself are managed there.': 'Tu servidor te inicia sesión en su propia página, así que tu contraseña, tus correos y la cuenta misma se gestionan allí.',
+  'Manage your account': 'Gestionar tu cuenta',
+  'Your homeserver signs you in on its own page: sign other sessions out there.': 'Tu servidor te inicia sesión en su propia página: cierra allí las demás sesiones.',
+  'Manage sessions': 'Gestionar sesiones',
+  'Your homeserver needs you to approve this on its own page first. Open "Manage your account" in the Account tab, approve resetting your encryption identity there, then set up again.': 'Tu servidor necesita que lo apruebes primero en su propia página. Abre «Gestionar tu cuenta» en la pestaña Cuenta, aprueba allí el restablecimiento de tu identidad de cifrado y vuelve a configurar.',
 }

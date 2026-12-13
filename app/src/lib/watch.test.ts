@@ -109,3 +109,104 @@ describe('Watcher', () => {
     expect(await w.roomName('!a:a.org')).toBe('Gnome')
   })
 })
+
+describe('Watcher with an OpenID Connect account', () => {
+  const account = { baseUrl: 'https://a.org/', accessToken: 'old', userId: '@me:a.org', deviceId: 'D', clientId: 'cid', refreshToken: 'r1', tokenEndpoint: 'https://auth.a.org/token' }
+  const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }))
+  const expired = { errcode: 'M_UNKNOWN_TOKEN', soft_logout: true }
+  const hooks = () => ({ update: vi.fn(), fresh: vi.fn(), ended: vi.fn(), renewed: vi.fn() })
+
+  it('renews an expired access token, saves the new pair and carries on', async () => {
+    const h = hooks()
+    const seen: string[] = []
+    const fetcher = (_u: string, init: { headers: { Authorization: string } }) => { seen.push(init.headers.Authorization); return init.headers.Authorization === 'Bearer old' ? reply(401, expired) : reply(200, { notifications: [] }) }
+    const refresher = vi.fn(async () => ({ accessToken: 'new', refreshToken: 'r2', expiresAt: 9 }))
+    const w = new Watcher(account, h, 1000, fetcher as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(refresher).toHaveBeenCalledWith({ tokenEndpoint: 'https://auth.a.org/token', clientId: 'cid', refreshToken: 'r1' }) // the endpoint saved at sign-in, not one asked of the homeserver
+    expect(seen.slice(0, 2)).toEqual(['Bearer old', 'Bearer new'])
+    expect(h.renewed).toHaveBeenCalledWith(expect.objectContaining({ accessToken: 'new', refreshToken: 'r2', expiresAt: 9 }))
+    expect(h.update).toHaveBeenCalled()
+    expect(h.ended).not.toHaveBeenCalled()
+  })
+  it('renews once for several requests at the same time (the old refresh token is single use)', async () => {
+    const refresher = vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); return { accessToken: 'new', refreshToken: 'r2' } })
+    const fetcher = (_u: string, init: { headers: { Authorization: string } }) => (init.headers.Authorization === 'Bearer old' ? reply(401, expired) : reply(200, { joined_rooms: [], name: 'x' }))
+    const w = new Watcher(account, hooks(), 100000, fetcher as never, refresher)
+    await Promise.all([w.joined(), w.roomName('!a:a.org'), w.roomName('!b:a.org')])
+    expect(refresher).toHaveBeenCalledTimes(1)
+  })
+  it('ends the account when the provider refuses the refresh token', async () => {
+    const h = hooks()
+    const refresher = vi.fn(async () => { throw Object.assign(new Error('invalid_grant'), { status: 400 }) })
+    const w = new Watcher({ ...account }, h, 1000, (() => reply(401, { errcode: 'M_UNKNOWN_TOKEN' })) as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(h.ended).toHaveBeenCalledTimes(1)
+    expect(h.renewed).not.toHaveBeenCalled()
+  })
+  it('does not end the account when the provider cannot be reached: it looks again later', async () => {
+    const h = hooks()
+    const refresher = vi.fn(async () => { throw new TypeError('network') })
+    const w = new Watcher({ ...account }, h, 1000, (() => reply(401, expired)) as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(h.ended).not.toHaveBeenCalled()
+  })
+  it('never tries to renew an account that has no refresh token', async () => {
+    const refresher = vi.fn()
+    const h = hooks()
+    const w = new Watcher({ baseUrl: 'https://a.org/', accessToken: 'old', userId: '@me:a.org', deviceId: 'D' }, h, 1000, (() => reply(401, { errcode: 'M_UNKNOWN_TOKEN' })) as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(refresher).not.toHaveBeenCalled()
+    expect(h.ended).toHaveBeenCalledTimes(1)
+  })
+  it('uses what another tab already renewed instead of spending the old refresh token', async () => {
+    const h = { ...hooks(), stored: () => ({ ...account, accessToken: 'tab-new', refreshToken: 'r9' }) }
+    const refresher = vi.fn()
+    const seen: string[] = []
+    const fetcher = (_u: string, init: { headers: { Authorization: string } }) => { seen.push(init.headers.Authorization); return init.headers.Authorization === 'Bearer old' ? reply(401, expired) : reply(200, { notifications: [] }) }
+    const w = new Watcher(account, h, 1000, fetcher as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(refresher).not.toHaveBeenCalled()
+    expect(seen.slice(0, 2)).toEqual(['Bearer old', 'Bearer tab-new'])
+    expect(h.ended).not.toHaveBeenCalled()
+  })
+  it('does not end the account when the provider refuses a token another tab has just replaced', async () => {
+    let stored = { ...account }
+    const h = { ...hooks(), stored: () => stored }
+    // the other tab renews while this watcher's own request is in flight
+    const refresher = vi.fn(async () => { stored = { ...account, accessToken: 'tab-new', refreshToken: 'r9' }; throw Object.assign(new Error('invalid_grant'), { status: 400 }) })
+    const fetcher = (_u: string, init: { headers: { Authorization: string } }) => (init.headers.Authorization === 'Bearer tab-new' ? reply(200, { notifications: [] }) : reply(401, expired))
+    const w = new Watcher(account, h, 1000, fetcher as never, refresher)
+    w.start()
+    await new Promise((r) => setTimeout(r, 10))
+    w.stop()
+    expect(h.ended).not.toHaveBeenCalled()
+    expect(h.update).toHaveBeenCalled()
+  })
+  it('settled() waits for a renewal under way, so a switch takes the saved tokens', async () => {
+    let release!: () => void
+    const refresher = vi.fn(() => new Promise<{ accessToken: string }>((r) => { release = () => r({ accessToken: 'new' }) }))
+    const h = hooks()
+    const w = new Watcher(account, h, 100000, (() => reply(401, expired)) as never, refresher)
+    void w.joined()
+    await new Promise((r) => setTimeout(r, 5))
+    let done = false
+    void w.settled().then(() => { done = true })
+    await new Promise((r) => setTimeout(r, 5))
+    expect(done).toBe(false)
+    release()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(done).toBe(true)
+    expect(h.renewed).toHaveBeenCalled()
+  })
+})

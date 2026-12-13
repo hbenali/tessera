@@ -109,13 +109,21 @@ class Security {
   }
 
   /** Create cross-signing keys, secret storage and a key backup. Shows the recovery key once. */
-  setup(password: string) {
+  /** `oidc`: the account has no password here. The first upload of cross-signing keys needs none; a reset is approved on the provider's page. */
+  setup(password: string, oidc = false) {
     return this.run(t('Setup failed'), async () => {
       const crypto = this.client.getCrypto()!
       this.password = password
       const key = await crypto.createRecoveryKeyFromPassphrase()
       this.keyBytes = key.privateKey
       const uia = async (makeRequest: (auth: never) => Promise<unknown>) => {
+        if (oidc) {
+          try { await makeRequest(null as never) } catch (e) {
+            if ((e as { httpStatus?: number })?.httpStatus === 401) throw new Error(t('Your homeserver needs you to approve this on its own page first. Open "Manage your account" in the Account tab, approve resetting your encryption identity there, then set up again.'))
+            throw e
+          }
+          return
+        }
         await makeRequest({
           type: 'm.login.password',
           identifier: { type: 'm.id.user', user: this.client.getUserId() },

@@ -53,7 +53,7 @@
 <ul class="devs">
   {#each list as d (d.id)}
     <li class:cur={d.current}>
-      {#if !d.current}<input type="checkbox" aria-label={t('Select {name}', { name: deviceTitle(d) })} checked={picked.includes(d.id)} onchange={() => toggle(d.id)} />{/if}
+      {#if !d.current && !chat.oidc}<input type="checkbox" aria-label={t('Select {name}', { name: deviceTitle(d) })} checked={picked.includes(d.id)} onchange={() => toggle(d.id)} />{/if}
       <div class="info">
         {#if editing === d.id}
           <form onsubmit={(e) => { e.preventDefault(); rename(d) }}><input aria-label={t('Session name')} bind:value={draft} maxlength="80" /><button class="btn sm">{t('Save')}</button><button type="button" class="btn ghost sm" onclick={() => (editing = null)}>{t('Cancel')}</button></form>
@@ -68,12 +68,15 @@
       </div>
       {#if editing !== d.id}
         <button class="icon-btn" aria-label={t('Rename {name}', { name: deviceTitle(d) })} onclick={() => { editing = d.id; draft = d.name }}><Icon name="edit" size={15} /></button>
-        {#if !d.current}<button class="btn ghost sm" onclick={() => confirmOut(d.id, [d.id])} onblur={() => { if (armed === d.id) armed = null }}>{armed === d.id ? t('Confirm sign out') : t('Sign out')}</button>{/if}
+        {#if !d.current && !chat.oidc}<button class="btn ghost sm" onclick={() => confirmOut(d.id, [d.id])} onblur={() => { if (armed === d.id) armed = null }}>{armed === d.id ? t('Confirm sign out') : t('Sign out')}</button>{/if}
       {/if}
     </li>
   {/each}
 </ul>
-{#if others.length}
+{#if chat.oidc}
+  <p class="hint">{t('Your homeserver signs you in on its own page: sign other sessions out there.')}</p>
+  {#if chat.providerUrl('org.matrix.sessions_list')}<a class="btn ghost" href={chat.providerUrl('org.matrix.sessions_list')} target="_blank" rel="noopener noreferrer">{t('Manage sessions')}</a>{/if}
+{:else if others.length}
   <div class="row">
     <button class="btn ghost" disabled={!picked.length} onclick={() => confirmOut('picked', picked)} onblur={() => { if (armed === 'picked') armed = null }}>{armed === 'picked' ? t('Confirm: sign out {n}', { n: picked.length }) : t('Sign out selected ({n})', { n: picked.length })}</button>
     {#if stale.length}<button class="btn ghost" onclick={() => confirmOut('stale', stale.map((d) => d.id))} onblur={() => { if (armed === 'stale') armed = null }}>{armed === 'stale' ? t('Confirm: sign out {n}', { n: stale.length }) : t('Sign out {n} inactive', { n: stale.length })}</button>{/if}
@@ -88,6 +91,7 @@
 {#if err}<p class="err" role="alert">{err}</p>{:else if note}<p class="okmsg" role="status">{note}</p>{/if}
 
 <style>
+  a.btn { display: inline-block; text-decoration: none; }
   .devs { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
   li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--tile); } li.cur { box-shadow: inset 2px 0 0 var(--accent); }
   .info { flex: 1; min-width: 0; display: grid; gap: 2px; } .info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
