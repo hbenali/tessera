@@ -349,7 +349,7 @@ class Chat {
     } catch { /* the saved account above is what a restart reads next */ }
     // the service worker answers pushes and streams video with the token it was given
     navigator.serviceWorker?.controller?.postMessage({ type: 'stream-token', from: old, to: next.accessToken })
-    void hasPushSession(s.userId).then((on) => on && storePushSession({ baseUrl: s.baseUrl, accessToken: next.accessToken, userId: s.userId })).catch(() => {})
+    void hasPushSession(s.userId).then(async (on) => { if (on) await storePushSession({ baseUrl: s.baseUrl, accessToken: next.accessToken, userId: s.userId }) }).catch(() => {})
     s.accessToken = next.accessToken
     if (next.refreshToken) s.refreshToken = next.refreshToken
   }
@@ -688,7 +688,7 @@ class Chat {
           if (!cur.some((x) => x.userId === n.userId)) return
           saveAccounts(upsert(cur, n)); this.accounts = readAccounts()
           // the service worker answers this account's pushes with the token it was given
-          void hasPushSession(n.userId).then((on) => on && storePushSession({ baseUrl: n.baseUrl, accessToken: n.accessToken, userId: n.userId })).catch(() => {})
+          void hasPushSession(n.userId).then(async (on) => { if (on) await storePushSession({ baseUrl: n.baseUrl, accessToken: n.accessToken, userId: n.userId }) }).catch(() => {})
         },
         stored: () => readAccounts().find((x) => x.userId === a.userId),
       })

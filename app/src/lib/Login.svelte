@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from './i18n.svelte'
   import { SESSION_KEY, readAccounts } from './accounts'
   import { loginOptions, probeRegistration, registerAccount, startSso, type LoginOptions, type RegisterProbe } from './discover'
   import { beginOidc } from './oidc'
   type Mod = typeof import('./matrix.svelte')
   let { load, notice = '' }: { load: () => Promise<Mod>; notice?: string } = $props()
-  let error = $state(notice)
+  let error = $state(untrack(() => notice)) // the notice a failed sign-in came back with, shown once
   // The public homeserver most people have an account on; remembered once you sign in somewhere else.
   const DEFAULT_SERVER = 'matrix.org'
   const remembered = (() => { try { return localStorage.getItem('tessera.server') } catch { return null } })()
