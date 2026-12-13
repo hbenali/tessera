@@ -151,6 +151,9 @@ export class Watcher {
     }
   }
 
+  /** A renewal is under way (checked without waiting, so that a switch with none does not yield). */
+  get renewalPending(): boolean { return this.renewing !== null }
+
   /** Resolves when a renewal under way has finished (and saved its tokens). */
   settled(): Promise<void> {
     return (this.renewing ?? Promise.resolve(false)).then(() => {}, () => {})
