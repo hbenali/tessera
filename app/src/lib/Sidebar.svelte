@@ -239,6 +239,7 @@
           <div class="sep" role="separator"></div>
           <button role="menuitem" onclick={() => { status = false; ui.modal = 'saved' }}><Icon name="bookmark" size={14} />{t("Saved messages")}</button>
           <button role="menuitem" onclick={() => { status = false; ui.modal = 'settings' }}><Icon name="gear" size={14} />{t("Profile and settings")}</button>
+          <a role="menuitem" class="menulink" href="https://github.com/hbenali/tessera" target="_blank" rel="noopener noreferrer" onclick={() => (status = false)}><Icon name="star" size={14} />{t("Star Tessera on GitHub")}</a>
         </div>
       {/if}
     </div>
@@ -282,6 +283,7 @@
   @media (prefers-reduced-motion: reduce) { .mark { transition: none; } .switch:hover .mark { transform: none; } }
   .wsname { font-weight: 700; font-size: 15px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; min-width: 220px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+  .menu a.menulink { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 7px 8px; border-radius: 6px; text-decoration: none; color: inherit; } .menu a.menulink:hover { background: var(--tile); }
   .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 6px; text-align: left; } .menu button:hover { background: var(--tile); } .menu :global(svg:last-child) { margin-left: auto; color: var(--accent); }
   .search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 8px 10px; border-radius: 8px; background: var(--tile); color: var(--muted); } .search:hover { color: var(--text); }
   .search span { flex: 1; text-align: left; } kbd { font-size: 11px; } @media (hover: none) { kbd { display: none; } }

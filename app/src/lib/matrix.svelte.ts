@@ -8,6 +8,9 @@ import { foreignHtml, plainMarkdown, richContent, spoilerContent, spoilerSource 
 import { blurhashSize } from './blurhash'
 import { imageInfo, videoInfo } from './mediainfo'
 import { parseSaved, SAVED_TYPE, toggleSaved, type Saved } from './saved'
+import { parsePack, limitPacks, ROOM_PACK_TYPE, shortcodeFor, stickerContent, USER_PACK_TYPE, withSticker, type Sticker, type StickerPack } from './stickers'
+import { GIF_KEY, giphyUrl, readGifPrefs } from './gif'
+import { delayFor, FEATURE as DELAYED_EVENTS, parseScheduled, remember, type Scheduled } from './scheduled'
 import { dueReminders, parseReminders, REMINDERS_TYPE, setReminder, type Reminder } from './reminders'
 import { newSince, type NewSince } from './newsince'
 import { toggled } from './pins'
@@ -406,7 +409,7 @@ class Chat {
       void this.checkReminders()
       for (const w of watchers.values()) w.poke()
     })
-    setInterval(() => this.clock++, 30_000)
+    setInterval(() => { this.clock++; if (this.scheduled.some((s) => s.at < Date.now() + 5000)) void this.loadScheduled() }, 30_000)
   }
 
   /** Start a session. A switch waits for a start in progress to finish, so two clients never run into each other. */
@@ -418,6 +421,7 @@ class Chat {
 
   private async run(s: Session) {
     this.userId = s.userId
+    this.scheduledText = {}; this.scheduled = []; this.scheduleOk = false // nothing of a previous account stays
     setDraftOwner(s.userId)
     saveAccounts(upsert(readAccounts(), s))
     this.accounts = readAccounts()
@@ -506,6 +510,7 @@ class Chat {
       if (ev.getType() === Chat.QUICK) this.loadQuickReplies()
       if (ev.getType() === SAVED_TYPE) this.loadSaved()
       if (ev.getType() === REMINDERS_TYPE) this.loadReminders()
+      if (ev.getType() === USER_PACK_TYPE || ev.getType() === 'im.ponies.emote_rooms') this.loadStickers()
     })
     client.on(sdk.RoomEvent.Tags, () => this.refreshRooms())
     client.on(sdk.RoomEvent.AccountData, (ev) => { if (/marked_unread$/.test(ev.getType()) || ev.getType() === ROOM_THEME) this.refreshRooms() })
@@ -526,6 +531,8 @@ class Chat {
     this.loadQuickReplies()
     this.loadSaved()
     this.loadReminders()
+    void this.loadScheduled()
+    this.loadStickers()
   }
 
   async logout() {
@@ -1876,14 +1883,156 @@ class Chat {
     return flight.run
   }
 
-  async send(body: string, replyTo?: string, msgtype: 'm.text' | 'm.emote' = 'm.text') {
-    if (!this.activeRoom || !body.trim()) return
+  private messageContent(body: string, replyTo?: string, msgtype: 'm.text' | 'm.emote' = 'm.text'): Record<string, unknown> {
     const content: Record<string, unknown> = { msgtype, body, ...richContent(body) }
     // Structured mentions so the right people are notified even if display names change.
     const ids = this.members.map((m) => m.id).filter((id) => id !== this.userId && body.includes(id))
     if (ids.length) content['m.mentions'] = { user_ids: ids }
     if (replyTo) content['m.relates_to'] = { 'm.in_reply_to': { event_id: replyTo } }
-    await this.client!.sendMessage(this.activeRoom, content as never)
+    return content
+  }
+
+  async send(body: string, replyTo?: string, msgtype: 'm.text' | 'm.emote' = 'm.text') {
+    if (!this.activeRoom || !body.trim()) return
+    await this.client!.sendMessage(this.activeRoom, this.messageContent(body, replyTo, msgtype) as never)
+  }
+
+  /** Sticker packs: mine (account data), the open room's, and those of rooms I turned on everywhere (MSC2545). */
+  stickerPacks = $state<StickerPack[]>([])
+  loadStickers() {
+    const c = this.client
+    if (!c) return
+    const packs: StickerPack[] = []
+    const mine = parsePack(c.getAccountData(USER_PACK_TYPE as never)?.getContent(), 'user', 'My stickers')
+    if (mine) packs.push(mine)
+    // The open room's packs, and from the rooms I turned on everywhere only the packs I chose (MSC2545: rooms[room][stateKey]).
+    const g = (c.getAccountData('im.ponies.emote_rooms' as never)?.getContent() as { rooms?: Record<string, Record<string, unknown>> } | undefined)?.rooms
+    const chosen = new Map<string, Set<string> | 'all'>()
+    for (const [id, keys] of Object.entries(g && typeof g === 'object' ? g : {}).slice(0, 30)) chosen.set(id, new Set(keys && typeof keys === 'object' ? Object.keys(keys) : []))
+    if (this.activeRoom) chosen.set(this.activeRoom, 'all')
+    for (const [id, only] of chosen) {
+      const room = c.getRoom(id)
+      if (!room) continue
+      for (const ev of room.currentState.getStateEvents(ROOM_PACK_TYPE as never) as sdk.MatrixEvent[]) {
+        if (only !== 'all' && !only.has(ev.getStateKey() ?? '')) continue
+        const p = parsePack(ev.getContent(), `${id}|${ev.getStateKey()}`, room.name)
+        if (p) packs.push(p)
+      }
+    }
+    this.stickerPacks = limitPacks(packs)
+  }
+  /** `room` is the one the picker was opened in: never whichever is open by the time the send happens. */
+  async sendSticker(room: string, s: Sticker) {
+    if (!room || room !== this.activeRoom) throw new Error(t('The room changed. Open it again to schedule this message.'))
+    await this.client!.sendEvent(room, 'm.sticker' as never, stickerContent(s) as never)
+  }
+  /** Add a picture to my own pack. The file is uploaded as it is: a sticker pack is public to whoever reads the room or account. */
+  async addSticker(file: File) {
+    const c = this.client!
+    if (!file.type.startsWith('image/') || file.size > 2_000_000) throw new Error(t('A sticker must be a picture under 2 MB'))
+    const info = await imageInfo(file).catch(() => undefined)
+    const { content_uri } = await c.uploadContent(file, { name: file.name, type: file.type })
+    const content = c.getAccountData(USER_PACK_TYPE as never)?.getContent() as { images?: Record<string, unknown> } | undefined
+    const code = shortcodeFor(file.name, Object.keys(content?.images ?? {}))
+    await c.setAccountData(USER_PACK_TYPE as never, withSticker(content, code, content_uri, { w: info?.w, h: info?.h, mimetype: file.type, size: file.size }) as never)
+    this.loadStickers()
+  }
+  async removeSticker(shortcode: string) {
+    const c = this.client!
+    const content = c.getAccountData(USER_PACK_TYPE as never)?.getContent() as { images?: Record<string, unknown> } | undefined
+    if (!content?.images || !(shortcode in content.images)) return
+    const { [shortcode]: _gone, ...rest } = content.images
+    await c.setAccountData(USER_PACK_TYPE as never, { ...content, images: rest } as never)
+    this.loadStickers()
+  }
+
+  /** GIF search is off until switched on in Privacy with the person's own Giphy key (see gif.ts). */
+  gifPrefs = $state(readGifPrefs(typeof localStorage !== 'undefined' ? localStorage.getItem(GIF_KEY) : null))
+  setGifPrefs(p: { on: boolean; key: string }) {
+    const next = readGifPrefs(JSON.stringify(p))
+    this.gifPrefs = next
+    try { localStorage.setItem(GIF_KEY, JSON.stringify({ on: p.on, key: next.key || p.key.trim() })) } catch { /* kept for this visit only */ }
+  }
+  /** Fetch the chosen GIF and send it from the person's own homeserver, so the room never contacts Giphy. */
+  async sendGif(room: string, url: string, title: string) {
+    const safe = giphyUrl(url)
+    if (!safe) throw new Error(t('That GIF is not available'))
+    if (!room || room !== this.activeRoom) throw new Error(t('The room changed. Open it again to schedule this message.'))
+    const MAX = 15_000_000
+    // no redirects (the host was checked), and the size is held while it downloads, not after
+    const res = await fetch(safe, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(20_000) })
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+    if (!res.ok || !res.body || !/^image\/(gif|webp)$/.test(type) || Number(res.headers.get('content-length') ?? 0) > MAX) throw new Error(t('That GIF is not available'))
+    const parts: Uint8Array[] = []
+    let size = 0
+    const reader = res.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > MAX) { void reader.cancel(); throw new Error(t('That GIF is not available')) }
+      parts.push(value)
+    }
+    if (room !== this.activeRoom) throw new Error(t('The room changed. Open it again to schedule this message.'))
+    const name = (title || 'giphy').replace(/[^\w -]+/g, '').trim().slice(0, 40) || 'giphy'
+    await this.upload(new File(parts as BlobPart[], `${name}.${type === 'image/webp' ? 'webp' : 'gif'}`, { type }), undefined, room)
+  }
+
+  /** The homeserver can hold a message and send it later (delayed events, MSC4140). */
+  scheduleOk = $state(false)
+  /** My messages waiting to be sent, soonest first, as the homeserver lists them. */
+  scheduled = $state<Scheduled[]>([])
+  /**
+   * What encrypted messages I scheduled said, for the list (the server holds only their ciphertext). In memory only: plain
+   * text of an encrypted room is never written to the disk, as with drafts. After a reload the list says "A message you scheduled".
+   */
+  private scheduledText: Record<string, string> = {}
+  async loadScheduled() {
+    const c = this.client
+    if (!c) return
+    try {
+      const ok = await c.doesServerSupportUnstableFeature(DELAYED_EVENTS)
+      if (c !== this.client) return
+      this.scheduleOk = ok
+      if (!ok) { this.scheduled = []; return }
+      const known = Object.keys(this.scheduledText)
+      const answer = await c._unstable_getDelayedEvents('scheduled')
+      if (c !== this.client) return
+      const list = parseScheduled(answer, this.scheduledText)
+      this.scheduled = list
+      // forget only what was known before asking and is no longer listed (sent or cancelled), and never on an answer with no list
+      const a = answer as { scheduled?: unknown; delayed_events?: unknown }
+      if (Array.isArray(a?.scheduled) || Array.isArray(a?.delayed_events)) {
+        const gone = new Set(known.filter((id) => !list.some((s) => s.id === id)))
+        this.scheduledText = Object.fromEntries(Object.entries(this.scheduledText).filter(([id]) => !gone.has(id)))
+      }
+    } catch { /* offline or the server is struggling: keep what was shown */ }
+  }
+  /** Send this text to the open room at `at` (ms), even if no Tessera is open then. Throws what to tell the person. */
+  async scheduleSend(room: string, body: string, replyTo: string | undefined, at: number) {
+    // the room the person was looking at when they chose: never whichever one is open by the time the answer comes
+    if (!room || room !== this.activeRoom || !body.trim()) throw new Error(t('The room changed. Open it again to schedule this message.'))
+    const c = this.client!
+    const d = delayFor(at, Date.now())
+    if ('error' in d) throw new Error(d.error === 'past' ? t('Pick a time at least a few seconds from now') : t('That is too far ahead'))
+    try {
+      const encrypted = c.isRoomEncrypted(room)
+      const r = await c._unstable_sendDelayedEvent(room, d.ms, null, 'm.room.message' as never, this.messageContent(body, replyTo) as never)
+      if (encrypted && c === this.client) this.scheduledText = remember(this.scheduledText, r.delay_id, body)
+    } catch (e) {
+      const data = (e as { data?: Record<string, unknown> })?.data
+      if (data?.['org.matrix.msc4140.errcode'] === 'M_MAX_DELAY_EXCEEDED') throw new Error(t('Your homeserver does not hold messages that long. Pick an earlier time.'))
+      throw new Error(friendlyError(e))
+    }
+    await this.loadScheduled()
+  }
+  async cancelScheduled(id: string) {
+    await this.client!._unstable_cancelScheduledDelayedEvent(id)
+    await this.loadScheduled()
+  }
+  async sendScheduledNow(id: string) {
+    await this.client!._unstable_sendScheduledDelayedEvent(id)
+    await this.loadScheduled()
   }
 
   /** A message hidden behind a spoiler until it is pressed (/spoiler). */
@@ -2045,9 +2194,8 @@ class Chat {
     return { url: content_uri }
   }
 
-  async upload(file: File, progress?: (loaded: number, total: number) => void) {
-    if (!this.activeRoom) return
-    const room = this.activeRoom
+  async upload(file: File, progress?: (loaded: number, total: number) => void, room = this.activeRoom) {
+    if (!room) return
     const type = file.type || 'application/octet-stream'
     const isImg = type.startsWith('image/')
     // A video the browser can read goes out as a video (with its size, length and a poster frame) so it plays in the chat,

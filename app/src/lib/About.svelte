@@ -2,6 +2,7 @@
   import { chat } from './matrix.svelte'
   import { install } from './install.svelte'
   import { t } from './i18n.svelte'
+  import Icon from './Icon.svelte'
 
   const REPO = 'https://github.com/hbenali/tessera'
   const SITE = 'https://www.hbenali.ovh'
@@ -62,6 +63,8 @@
   </div>
 </div>
 
+<p class="star"><a class="btn" href={REPO} target="_blank" rel="noopener noreferrer"><Icon name="star" size={15} /> {t('Star Tessera on GitHub')}</a><span class="hint">{t('Liking it helps others find it.')}</span></p>
+
 <p class="links">
   <a href={SITE} target="_blank" rel="noopener noreferrer">www.hbenali.ovh</a>
   <a href={REPO} target="_blank" rel="noopener noreferrer">{t('Source code')}</a>
@@ -96,6 +99,7 @@
   .head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; } .head img { border-radius: 12px; } h3 { margin: 0; } .ver { font-size: 12px; color: var(--muted); font-weight: 400; }
   .hint { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
   .links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; } .links a { color: var(--accent); }
+  .star { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; } .star .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; } .star .hint { margin: 0; }
   .label { margin: 18px 0 6px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; } dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; } .key { line-height: 1.5; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }

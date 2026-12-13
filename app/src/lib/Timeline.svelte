@@ -28,6 +28,9 @@
   import { fromComposer, mentionRanges, plainMentions, toComposer, type Picked } from './mentions'
   import { getDraft, setDraft } from './drafts'
   import MessageMore from './MessageMore.svelte'
+  import ScheduleSend from './ScheduleSend.svelte'
+  import StickerPicker from './StickerPicker.svelte'
+  import ScheduledList from './ScheduledList.svelte'
   import Icon from './Icon.svelte'
   import { seenLine } from './seenline'
   import EmojiPicker from './EmojiPicker.svelte'
@@ -565,6 +568,22 @@
     if (tray.length && !(await sendTray())) notice = t('A picture could not be sent. Retry, or remove it from the tray.')
     chat.setTyping(false)
   }
+  // Send later: the homeserver holds the text and sends it at the time chosen.
+  let scheduling = $state<string | null>(null) // the room it was opened for
+  let scheduledList = $state(false)
+  $effect(() => { if (scheduling && scheduling !== chat.activeRoom) scheduling = null }) // the room changed: the dialog is for another one
+  const waiting = $derived(chat.scheduled.filter((s) => s.room === chat.activeRoom).length)
+  async function scheduleAt(at: number) {
+    const body = fromComposer(text, picked)
+    if (!body.trim()) throw new Error(t('Write the message first'))
+    if (new TextEncoder().encode(body).length > MAX_BODY) throw new Error(t('This message is too long to send. Shorten it or split it in two; your text is still in the box.'))
+    const parsed = parseCommand(body)
+    if (parsed && 'command' in parsed) throw new Error(t('Commands cannot be scheduled'))
+    if (!scheduling) return
+    await chat.scheduleSend(scheduling, parsed && 'send' in parsed ? parsed.send : body, replyTo?.id, at)
+    text = ''; picked = {}; replyTo = null; scheduling = null
+    say(t('Scheduled for {when}', { when: new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }))
+  }
   // @-mention autocomplete: the word being typed, if it starts with @ at a word boundary.
   let area: HTMLTextAreaElement | undefined = $state()
   let caret = $state(0)
@@ -982,10 +1001,13 @@
       </div>
     </div>
 
+    {#if scheduling && scheduling === chat.activeRoom}<ScheduleSend text={fromComposer(text, picked)} submit={scheduleAt} onclose={() => (scheduling = null)} />{/if}
+    {#if scheduledList && chat.activeRoom}<ScheduledList room={chat.activeRoom} onclose={() => (scheduledList = false)} />{/if}
     {#if toast || ui.toast}<div class="toast" role="status">{toast || ui.toast}</div>{/if}
     <div class="typing" aria-live="polite">{#if chat.typing.length}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{chat.typing.length > 2 ? t('Several people are typing') : chat.typing.length > 1 ? t('{a} and {b} are typing', { a: chat.typing[0], b: chat.typing[1] }) : t('{name} is typing', { name: chat.typing[0] })}{:else if status}<span class="status st-{status.state}"><Icon name={status.state === 'seen' ? 'checks' : 'check'} size={13} />{status.text}</span>{/if}</div>
     <footer>
       {#if notice}<div class="ctx err" role="alert">{notice}</div>{/if}
+      {#if waiting}<button class="ctx waiting" onclick={() => (scheduledList = true)} aria-haspopup="dialog"><Icon name="clock" size={14} /> {t('{n} scheduled', { n: waiting })}</button>{/if}
       <div class="composer">
         {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
         {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {editing.spoiler !== undefined ? t("Editing spoiler: it stays hidden until pressed") : t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
@@ -1030,9 +1052,12 @@
           <textarea rows="1" class:big={ui.composerExpanded} bind:this={area} bind:value={text} onscroll={syncScroll} onkeydown={keydown} onpaste={paste} oninput={() => (caret = area?.selectionStart ?? 0)} onclick={() => (caret = area?.selectionStart ?? 0)} role="combobox" aria-expanded={suggestions.length > 0} aria-controls="mention-list" aria-autocomplete="list" placeholder={t("Message {name}", { name: chat.active.name })} aria-label={t("Message")}></textarea></div>
           <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'composer' ? null : 'composer')} aria-label={t("Insert emoji")}><Icon name="smile" /></button>
             {#if picker === 'composer'}<EmojiPicker onpick={(e) => (text += e)} onclose={() => (picker = null)} />{/if}</span>
+          {#if !editing}<span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'stickers' ? null : 'stickers')} aria-label={t('Stickers and GIFs')} aria-haspopup="dialog" title={t('Stickers and GIFs')}><Icon name="sticker" /></button>
+            {#if picker === 'stickers'}<StickerPicker onclose={() => (picker = null)} />{/if}</span>{/if}
           {#if !text.trim() && !tray.length && micOk && !editing}
             <button class="send mic" onclick={() => (recording = true)} aria-label={t("Record a voice message")} title={t("Record a voice message")}><Icon name="mic" size={18} /></button>
           {:else}
+            {#if chat.scheduleOk && !editing}<button class="icon-btn later" onclick={() => (scheduling = chat.activeRoom)} aria-haspopup="dialog" disabled={!text.trim() || tray.length > 0 || uploading} aria-label={t('Send later')} title={tray.length ? t('Send later (not with files)') : t('Send later')}><Icon name="clock" size={17} /></button>{/if}
             <button class="send" onclick={submit} disabled={(!text.trim() && !tray.length) || uploading} aria-label={t("Send message")}><Icon name="send" size={17} /></button>
           {/if}
           {/if}
@@ -1180,6 +1205,8 @@
   .fmt { display: flex; opacity: .5; transition: opacity .15s; gap: 2px; padding: 4px 8px 0; } .composer:focus-within .fmt, .fmt.keep, .fmt:hover { opacity: 1; } .fmt .expand { margin-left: auto; } .fmt .icon-btn { width: 28px; height: 26px; font-size: 13px; color: var(--muted); border-radius: 6px; } .fmt .icon-btn:hover { background: var(--tile); color: var(--text); }
   .dropzone { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); border: 2px dashed var(--accent); border-radius: 12px; margin: 8px; pointer-events: none; } .dropzone span { display: inline-flex; gap: 10px; align-items: center; font-weight: 650; font-size: 16px; }
   .emo { font-size: 20px; width: 22px; text-align: center; }
+  .later { color: var(--muted); } .later:disabled { opacity: .4; }
+  .waiting { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; color: var(--accent); } .waiting:hover { text-decoration: underline; }
   .send.mic { background: var(--tile); color: var(--text); } .send.mic:hover { background: var(--accent); color: var(--accent-ink); }
   .sendingvoice { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px; color: var(--muted); font-size: 13px; }
   .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }

@@ -370,6 +370,13 @@
       <label class="switch"><span><b>{t("Show link previews")}</b><small>{t("Your homeserver fetches a linked page to build a small card. It sees the link (never in encrypted rooms, where no previews are made).")}</small></span>
         <input type="checkbox" role="switch" checked={chat.privacy.linkPreviews} onchange={(e) => chat.setPrivacy({ linkPreviews: e.currentTarget.checked })} /></label>
     </div>
+    <h3 class="label">{t("GIF search")}</h3>
+    <div class="switches">
+      <label class="switch"><span><b>{t("Search GIFs with Giphy")}</b><small>{t("Off by default. When on, what you search for and your address go to Giphy. A GIF you pick is uploaded to your homeserver, so nobody in the room contacts Giphy.")}</small></span>
+        <input type="checkbox" role="switch" checked={chat.gifPrefs.on} disabled={!chat.gifPrefs.key} onchange={(e) => chat.setGifPrefs({ on: e.currentTarget.checked, key: chat.gifPrefs.key })} /></label>
+    </div>
+    <label class="gifkey">{t("Your Giphy API key")}<input type="password" autocomplete="off" spellcheck="false" value={chat.gifPrefs.key} placeholder="…" onchange={(e) => chat.setGifPrefs({ on: chat.gifPrefs.on, key: e.currentTarget.value.trim() })} /></label>
+    <p class="hint">{t("Get a free key at developers.giphy.com. It is kept in this browser only, and sent to Giphy in each search address.")}</p>
     <p class="hint">{#each t('Sending a message always shows that you were there. To read a single room without being seen, use {quiet} in its menu. Presence (online, away) is set from the sidebar.').split(/(\{quiet\})/) as part}{#if part === '{quiet}'}<b>{t('Read quietly')}</b>{:else}{part}{/if}{/each}</p>
   {:else if tab === 'sessions'}
     <Sessions />
@@ -411,6 +418,7 @@
   .theme { display: grid; gap: 6px; text-align: left; font-size: 13px; padding: 6px; border-radius: 8px; border: 2px solid transparent; } .theme.on { border-color: var(--accent); }
   .swatch { display: flex; align-items: center; justify-content: space-between; padding: 10px; border-radius: 6px; border: 1px solid var(--line); } .swatch i { width: 14px; height: 14px; border-radius: 3px; } .swatch b { font-size: 18px; }
   .row { display: flex; gap: 10px; }
+  .gifkey { display: grid; gap: 6px; font-size: 13px; margin-top: 10px; } .gifkey input { font: inherit; color: var(--text); background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
   .switches { display: grid; gap: 4px; } .switch { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer; } .switch small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 38ch; }
   .switch input[role=switch] { appearance: none; flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); position: relative; cursor: pointer; transition: background .15s; } .switch input[role=switch]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
   .switch input[role=switch]:checked { background: var(--accent); } .switch input[role=switch]:checked::after { transform: translateX(16px); background: var(--accent-ink); } .switch input[role=switch]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
