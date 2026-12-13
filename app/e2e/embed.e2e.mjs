@@ -12,7 +12,7 @@ describe('framed by a named page', () => {
 
   before(async () => {
     server = await app()
-    browser = await launch()
+    browser = await launch(['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'])
     data = await seed()
     // a direct chat between alice and bob, marked in alice's m.direct like any client does
     const r = await api(data.alice.token, 'POST', '/_matrix/client/v3/createRoom', { name: 'dm with bob', is_direct: true, invite: [data.bob.id], preset: 'trusted_private_chat' })
@@ -34,10 +34,16 @@ describe('framed by a named page', () => {
     )
     await page.goto(`${origin}/page/`)
     const f = page.frameLocator('#t')
-    await f.getByLabel('Homeserver').fill(SYNAPSE)
-    await f.getByLabel('Username').fill(data.alice.name)
-    await f.getByLabel('Password').fill(PASSWORD)
-    await f.getByRole('button', { name: 'Continue', exact: true }).click()
+    // the context keeps alice signed in for the next page of the same embedder: sign in only when asked to
+    const form = f.getByLabel('Homeserver')
+    const rooms = f.getByRole('navigation', { name: 'Rooms' })
+    await form.or(rooms).first().waitFor({ timeout: 30_000 })
+    if (await form.count()) {
+      await form.fill(SYNAPSE)
+      await f.getByLabel('Username').fill(data.alice.name)
+      await f.getByLabel('Password').fill(PASSWORD)
+      await f.getByRole('button', { name: 'Continue', exact: true }).click()
+    }
     await f.getByRole('navigation', { name: 'Rooms' }).waitFor({ timeout: 30_000 })
     return { page, f, msgs: () => page.evaluate(() => window.__msgs.filter((m) => m.d.type === 'participants')) }
   }
@@ -50,15 +56,16 @@ describe('framed by a named page', () => {
     await f.getByRole('button', { name: /dm with bob/ }).first().click()
     await page.waitForFunction(() => window.__msgs.at(-1)?.d.kind === 'dm')
     const dmMsg = await last(msgs)
-    assert.deepEqual(dmMsg, { source: 'tessera-embed', type: 'participants', kind: 'dm', partners: [data.bob.id] })
+    assert.deepEqual(dmMsg, { source: 'tessera-embed', type: 'participants', kind: 'dm', partners: [data.bob.id], room: dm })
     assert.equal((await msgs()).at(-1).o, new URL(server.url).origin) // from Tessera's own origin
     await f.getByRole('button', { name: /e2e room/ }).first().click()
-    await page.waitForFunction(() => window.__msgs.at(-1)?.d.kind === 'group')
+    await page.waitForFunction(() => window.__msgs.at(-1)?.d.kind === 'group' && window.__msgs.at(-1).d.partners.length > 0) // members load a moment after the room opens: an empty group comes first
     assert.deepEqual(await last(msgs), { source: 'tessera-embed', type: 'participants', kind: 'group', partners: [data.bob.id], room: data.room, title: 'e2e room' }) // a group gives its room, its name and its other joined members
     for (const m of await msgs()) {
       const keys = Object.keys(m.d).sort()
-      // a direct chat or no room sends neither a room id nor a name; texts never leave
-      assert.deepEqual(keys, m.d.kind === 'group' ? ['kind', 'partners', 'room', 'source', 'title', 'type'] : ['kind', 'partners', 'source', 'type'])
+      // a direct chat reports its room but no name; an empty group or no room reports neither; texts never leave
+      const want = m.d.kind === 'dm' ? ['kind', 'partners', 'room', 'source', 'type'] : m.d.kind === 'group' && m.d.partners.length ? ['kind', 'partners', 'room', 'source', 'title', 'type'] : ['kind', 'partners', 'source', 'type']
+      assert.deepEqual(keys, want)
     }
     await page.close()
   })

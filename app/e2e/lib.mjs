@@ -101,7 +101,9 @@ export async function app() {
   return { url, stop: () => p.kill() }
 }
 
-export const launch = () => chromium.launch({ channel: 'chrome', headless: true })
+// `args` for a test that needs a flag. The embedding test frames the app, on localhost, from a made-up public https origin; recent Chrome
+// blocks that as a public page reaching the local network, which is not what is under test.
+export const launch = (args = []) => chromium.launch({ channel: 'chrome', headless: true, args })
 
 export async function signIn(page, url, user) {
   await page.goto(url)

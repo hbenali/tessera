@@ -54,6 +54,9 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run build
+        env:
+          # e2e/embed.e2e.mjs frames the app from this origin; a build that names none never posts to a page
+          VITE_EMBED_ORIGINS: https://host.example
       - name: Start Synapse
         working-directory: .
         run: |

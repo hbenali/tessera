@@ -72,7 +72,7 @@ export function createReporter(win: Window = window, allowed: string[] = parseOr
     const key = JSON.stringify(p)
     if (key === last) return false
     last = key
-    win.parent.postMessage({ source: 'tessera-embed', type: 'participants', kind: p.kind, partners: p.partners, ...(p.room ? { room: p.room, title: p.title } : {}) }, origin)
+    win.parent.postMessage({ source: 'tessera-embed', type: 'participants', kind: p.kind, partners: p.partners, ...(p.room ? { room: p.room } : {}), ...(p.title ? { title: p.title } : {}) }, origin)
     return true
   }
 }
