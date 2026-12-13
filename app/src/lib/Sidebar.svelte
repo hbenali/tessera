@@ -2,6 +2,7 @@
   import { t } from './i18n.svelte'
   import { clearShared } from './sharedfiles'
   import { chat } from './matrix.svelte'
+  import SpaceTree from './SpaceTree.svelte'
   import { accountLabel } from './accounts'
   import { shortTime, ui } from './ui.svelte'
   import Avatar from './Avatar.svelte'
@@ -87,6 +88,7 @@
   const title = $derived(current?.name ?? VIEWS.find((v) => v[0] === view)![1])
   $effect(() => { const p = ui.pending; if (p?.view && chat.ready) { pickView(p.view); ui.pending = null } })
   const pickView = (v: View) => { view = v; chat.activeSpace = null; switcher = false }
+  let tree = $state(false)
   const pick = (id: string) => { chat.activeSpace = id; view = 'all'; switcher = false }
 </script>
 
@@ -169,6 +171,7 @@
     </div>
     <span class="hbtns">
       <button class="icon-btn" class:on={display} onclick={() => (display = !display)} aria-label={t('List display')} aria-haspopup="dialog" aria-expanded={display} title={t('List display')}><Icon name="sliders" /></button>
+      {#if current}<button class="icon-btn" onclick={() => (tree = true)} aria-label={t('Browse this space')} aria-haspopup="dialog" title={t('Browse this space')}><Icon name="users" /></button>{/if}
       <button class="icon-btn" onclick={() => ui.open('room')} aria-label={t('New room or message')} title={t('New room or message')}><Icon name="plus" /></button>
     </span>
     {#if rail}<button class="icon-btn full" onclick={() => ui.setList({ rail: false })} aria-label={t('Show the full room list')} title={t('Show the full room list')}><Icon name="sidebar" /></button>{/if}
@@ -251,6 +254,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   {#if !rail}<div class="resize" role="separator" aria-orientation="vertical" aria-label={t('Resize the room list')} aria-valuenow={L.width} aria-valuemin={WIDTH.min} aria-valuemax={WIDTH.max} tabindex="0" onpointerdown={startResize} onkeydown={resizeKey} ondblclick={() => ui.setList({ width: WIDTH.dflt })}></div>{/if}
 </aside>
+
+{#if tree && current}<SpaceTree space={current.id} name={current.name} onclose={() => (tree = false)} />{/if}
 
 <style>
   aside { position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--panel); border-right: 1px solid var(--line); }

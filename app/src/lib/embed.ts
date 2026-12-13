@@ -40,10 +40,12 @@ export function shouldPost(framed: boolean, origin: string, allowed: string[]): 
 const MATRIX_ID = /^@[^\s:@]{1,255}:[^\s@]{1,255}$/ // the server part may carry a port
 
 /** A room name for a call title: control, bidirectional and zero-width characters out, spaces collapsed, cut at MAX_TITLE characters, never ending in a space. */
-export function cleanTitle(name: string | undefined): string {
+export function cleanTitle(name: string | undefined): string { return cleanText(name, MAX_TITLE) }
+/** The same cleaning, cut at `max` characters. */
+export function cleanText(name: string | undefined, max: number): string {
   // eslint-disable-next-line no-control-regex
   const t = (name ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
-  return [...t].slice(0, MAX_TITLE).join('').trim()
+  return [...t].slice(0, max).join('').trim()
 }
 
 /**

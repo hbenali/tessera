@@ -1,3 +1,4 @@
+import { buildTree, MAX_DEPTH, MAX_ROWS, type TreeRow } from './spacetree'
 import { t } from './i18n.svelte'
 import { allDrafts, clearDrafts, forgetDrafts, setDraft, setDraftOwner } from './drafts'
 import { describe as describePreview, isPreviewable, previewLine, sortRooms, stripReplyFallback, type PreviewKind, type RoomOrder } from './roompreview'
@@ -2848,8 +2849,30 @@ class Chat {
   }
 
   /** Ask to join a room that is not open to everyone; a moderator has to accept. */
-  async knock(roomIdOrAlias: string, reason?: string) {
-    await this.client!.knockRoom(roomIdOrAlias, reason?.trim() ? { reason: reason.trim() } : undefined)
+  async knock(roomIdOrAlias: string, reason?: string, viaServers: string[] = []) {
+    const opts = { ...(reason?.trim() ? { reason: reason.trim() } : {}), ...(viaServers.length ? { viaServers } : {}) }
+    await this.client!.knockRoom(roomIdOrAlias, Object.keys(opts).length ? opts : undefined)
+  }
+
+  /** Every room below a space, joined or not, as the server's hierarchy describes it (a few pages at most). */
+  async spaceTree(spaceId: string): Promise<{ rows: TreeRow[]; more: boolean }> {
+    const c = this.client!
+    const rooms: unknown[] = []
+    let from: string | undefined
+    for (let page = 0; page < 5; page++) {
+      const r = await c.getRoomHierarchy(spaceId, 100, MAX_DEPTH + 1, false, from)
+      rooms.push(...(r.rooms ?? []))
+      from = r.next_batch
+      if (!from) break
+    }
+    const rows = buildTree(rooms, spaceId, new Set(this.rooms.filter((x) => !x.invited).map((x) => x.id)))
+    return { rows, more: !!from || rows.length >= MAX_ROWS } // the list was cut short
+  }
+  /** Join a room (or subspace) listed in a space, through the servers its link names; a room that wants approval is asked instead. */
+  async joinListed(row: TreeRow): Promise<'joined' | 'asked'> {
+    if (row.join === 'knock') { await this.knock(row.id, undefined, row.via); return 'asked' }
+    await this.client!.joinRoom(row.id, { viaServers: row.via })
+    return 'joined'
   }
 
   async createSpace(name: string) {
