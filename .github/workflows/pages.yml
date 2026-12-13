@@ -34,6 +34,9 @@ jobs:
       - run: npm run build
         env:
           TESSERA_PAGES: '1'
+          # Origins of pages allowed to frame Tessera and be told who the open chat is with (comma separated; see app/src/lib/embed.ts).
+          # The repository variable EMBED_ORIGINS holds them; unset, nothing is ever sent.
+          VITE_EMBED_ORIGINS: ${{ vars.EMBED_ORIGINS }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # actions/upload-pages-artifact skips hidden files, which would drop /.well-known/assetlinks.json (Digital Asset Links for the
       # Android app). Build the same tar it makes, but keep the dot files, and upload it under the name Pages expects.
