@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AiAssist from './AiAssist.svelte'
+  import { aiPrefs } from './ai.svelte'
   import { chat } from './matrix.svelte'
   import type { Msg } from './matrix.svelte'
   import Icon from './Icon.svelte'
@@ -15,7 +17,7 @@
   let open = $state(false)
   let up = $state(false)
   let btn: HTMLButtonElement | undefined
-  let dialog = $state<null | 'share' | 'source' | 'report' | 'remove' | 'remind'>(null)
+  let dialog = $state<null | 'share' | 'source' | 'report' | 'remove' | 'remind' | 'translate'>(null)
   let term = $state('')
   let reason = $state('')
   let err = $state('')
@@ -105,6 +107,7 @@
       {#if m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={copyText}><Icon name={copied ? 'checks' : 'copy'} size={14} />{copied ? t('Message copied') : t('Copy text')}</button>{/if}
       {#if m.id.startsWith('$')}<button role="menuitem" onclick={toggleSaved}><Icon name="bookmark" size={14} />{chat.isSaved(m.id) ? t('Remove from saved messages') : t('Save message')}</button>
         {#if chat.reminderFor(m.id)}<button role="menuitem" onclick={cancelRemind}><Icon name="bellOff" size={14} />{t('Cancel reminder')}</button>{:else}<button role="menuitem" onclick={remindDialog}><Icon name="clock" size={14} />{t('Remind me…')}</button>{/if}{/if}
+      {#if aiPrefs.ready && m.body && !m.imageMxc && !m.attachment && !m.audio}<button role="menuitem" onclick={() => show('translate')}><Icon name="star" size={14} />{t('Translate')}</button>{/if}
       <button role="menuitem" onclick={() => show('share')}><Icon name="send" size={14} />{t('Share')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: m.id, to: ui.exportImage?.to ?? null }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export from here')}</button>
       <button role="menuitem" onclick={() => { open = false; ui.exportImage = { from: ui.exportImage?.from ?? null, to: m.id }; ui.exportDialog = false }}><Icon name="download" size={14} />{t('Export up to here')}</button>
@@ -114,6 +117,8 @@
     </div>
   {/if}
 </span>
+
+{#if dialog === 'translate'}<AiAssist kind="translate" text={plainMentions(m.body, chat.nameOf)} onclose={() => (dialog = null)} />{/if}
 
 {#if dialog === 'share'}
   <Modal title={t('Share to a conversation')} onclose={() => (dialog = null)}>

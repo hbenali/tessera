@@ -1,4 +1,8 @@
 <script lang="ts">
+  import AiMenu from './AiMenu.svelte'
+  import AiAssist from './AiAssist.svelte'
+  import { aiPrefs } from './ai.svelte'
+  import { runAi, AiError, chatUrl } from './ai'
   import { tick, untrack } from 'svelte'
   import { chat, friendlyError, type Msg } from './matrix.svelte'
   import { COMMANDS, isKnown, parseCommand, shrug } from './commands'
@@ -50,6 +54,30 @@
   let editing = $state<Msg | null>(null)
   let notice = $state('')
   let picker = $state<string | null>(null) // message id, or 'composer'
+  // AI prompt mode: what is typed is an instruction ("tell them I am late, politely"), not the message. Enter writes the
+  // message into the box for review; nothing is sent to the room until the person sends it as usual.
+  let aiMode = $state(false)
+  let aiBusy = $state(false)
+  let assist = $state<null | 'translate' | 'rewrite'>(null)
+  let aiCtl: AbortController | undefined
+  // Leaving the mode, changing room or starting an edit drops a request in flight: its result must not land elsewhere.
+  function aiOff() { aiCtl?.abort(); aiCtl = undefined; aiBusy = false; aiMode = false }
+  $effect(() => { chat.activeRoom; aiOff(); assist = null })
+  $effect(() => { if (editing) aiOff() })
+  $effect(() => () => aiCtl?.abort())
+  const aiHost = $derived((() => { try { return new URL(chatUrl(aiPrefs.cfg.url) ?? '').host } catch { return '' } })())
+  async function runPrompt() {
+    const ask = text.trim()
+    if (!ask || aiBusy || !aiMode) return
+    const ctl = (aiCtl = new AbortController())
+    aiBusy = true; notice = ''
+    try {
+      const out = await runAi(aiPrefs.cfg, { kind: 'compose' }, ask, ctl.signal)
+      if (ctl.signal.aborted) return
+      if (text.trim() === ask) { setComposer(out); aiMode = false; area?.focus() } else notice = t('You changed the text while it was writing: the result was dropped')
+    } catch (e) { if (!ctl.signal.aborted) notice = e instanceof AiError ? t(e.message) : t('Could not reach the assistant') }
+    if (aiCtl === ctl) { aiBusy = false; aiCtl = undefined }
+  }
   // On a touch screen there is no hover: a tap on a message shows its toolbar (react, reply, more), a tap on another message moves it.
   let tapped = $state<string | null>(null)
   $effect(() => { chat.activeRoom; tapped = null })
@@ -343,7 +371,7 @@
   })
   $effect(() => {
     const t = text
-    if (textRoom && textRoom === chat.activeRoom && !editing) setDraft(textRoom, fromComposer(t, picked), !chat.active?.encrypted)
+    if (textRoom && textRoom === chat.activeRoom && !editing && !aiMode) setDraft(textRoom, fromComposer(t, picked), !chat.active?.encrypted)
   })
 
   // Many of a room's newest events are not shown (reactions, joins, edits), so the first window can hold too few
@@ -527,6 +555,7 @@
   /** A Matrix event is at most 64 KiB; leave room for the rest of it. */
   const MAX_BODY = 60_000
   async function submit() {
+    if (aiMode) return // the box holds an instruction for the assistant, not a message
     const original = text
     const originalPicked = { ...picked }
     const body = fromComposer(text, picked)
@@ -583,6 +612,7 @@
   $effect(() => { if (scheduling && scheduling !== chat.activeRoom) scheduling = null }) // the room changed: the dialog is for another one
   const waiting = $derived(chat.scheduled.filter((s) => s.room === chat.activeRoom).length)
   async function scheduleAt(at: number) {
+    if (aiMode) throw new Error(t('Write the message first'))
     const body = fromComposer(text, picked)
     if (!body.trim()) throw new Error(t('Write the message first'))
     if (new TextEncoder().encode(body).length > MAX_BODY) throw new Error(t('This message is too long to send. Shorten it or split it in two; your text is still in the box.'))
@@ -668,8 +698,8 @@
       e.preventDefault()
       mark({ b: '**', i: '*', e: '`' }[e.key.toLowerCase() as 'b' | 'i' | 'e'])
     } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') { e.preventDefault(); mark('~~') }
-    else if (e.key === 'Enter' && (ui.composerExpanded ? e.ctrlKey || e.metaKey : !e.shiftKey)) { e.preventDefault(); submit() }
-    else if (e.key === 'Escape') { replyTo = editing = null }
+    else if (e.key === 'Enter' && (ui.composerExpanded ? e.ctrlKey || e.metaKey : !e.shiftKey)) { e.preventDefault(); if (aiMode) void runPrompt(); else submit() }
+    else if (e.key === 'Escape') { if (aiMode) aiOff(); else replyTo = editing = null }
     else if (e.key === 'ArrowUp' && !text) {
       const mine = [...chat.messages].reverse().find((m) => m.mine && !m.pending)
       if (mine && editable(mine)) { editing = mine; setComposer(editText(mine)) }
@@ -1010,6 +1040,7 @@
       </div>
     </div>
 
+    {#if assist}<AiAssist kind={assist} text={fromComposer(text, picked)} onclose={() => (assist = null)} onuse={(r) => setComposer(r)} />{/if}
     {#if scheduling && scheduling === chat.activeRoom}<ScheduleSend text={fromComposer(text, picked)} submit={scheduleAt} onclose={() => (scheduling = null)} />{/if}
     {#if scheduledList && chat.activeRoom}<ScheduledList room={chat.activeRoom} onclose={() => (scheduledList = false)} />{/if}
     {#if toast || ui.toast}<div class="toast" role="status">{toast || ui.toast}</div>{/if}
@@ -1019,6 +1050,7 @@
       {#if waiting}<button class="ctx waiting" onclick={() => (scheduledList = true)} aria-haspopup="dialog"><Icon name="clock" size={14} /> {t('{n} scheduled', { n: waiting })}</button>{/if}
       <div class="composer">
         {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
+        {#if aiMode}<div class="ctx ai"><span role="status" style="flex:1"><Icon name="star" size={14} /> {aiBusy ? t('Writing…') : t('AI prompt mode: Enter sends your instruction to {host} and writes the message here for you to review. Nothing is posted yet.', { host: aiHost })}</span><button class="icon-btn" onclick={aiOff} aria-label={t('Leave AI prompt mode')}><Icon name="x" size={14} /></button></div>{/if}
         {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {editing.spoiler !== undefined ? t("Editing spoiler: it stays hidden until pressed") : t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
         {#if suggestions.length}
           <ul class="mentions" id="mention-list" role="listbox" aria-label={emojiQuery !== null && inviteQuery === null ? t('Emoji suggestions') : t('Mention suggestions')}>
@@ -1056,18 +1088,19 @@
             <div class="sendingvoice" role="status"><span class="spin" aria-hidden="true"></span> {t("Sending voice message… {pct}%", { pct: Math.round(voiceProgress * 100) })}</div>
           {:else}
           <ComposerMore onfiles={() => fileInput?.click()} />
+          {#if aiPrefs.ready && !editing}<AiMenu mode={aiMode} hasText={!!text.trim()} onmode={(on) => (on ? (aiMode = true) : aiOff())} onassist={(k) => (assist = k)} />{/if}
           <input type="file" multiple hidden bind:this={fileInput} onchange={pick} />
           <div class="field"><div class="mirror" aria-hidden="true" bind:this={mirror}>{#each pieces as p, i (i)}{#if p.pill}<span class="pill">{p.t}</span>{:else}{p.t}{/if}{/each}</div>
-          <textarea rows="1" class:big={ui.composerExpanded} bind:this={area} bind:value={text} onscroll={syncScroll} onkeydown={keydown} onpaste={paste} oninput={() => (caret = area?.selectionStart ?? 0)} onclick={() => (caret = area?.selectionStart ?? 0)} role="combobox" aria-expanded={suggestions.length > 0} aria-controls="mention-list" aria-autocomplete="list" placeholder={t("Message {name}", { name: chat.active.name })} aria-label={t("Message")}></textarea></div>
+          <textarea rows="1" class:big={ui.composerExpanded} bind:this={area} bind:value={text} onscroll={syncScroll} onkeydown={keydown} onpaste={paste} oninput={() => (caret = area?.selectionStart ?? 0)} onclick={() => (caret = area?.selectionStart ?? 0)} role="combobox" aria-expanded={suggestions.length > 0} aria-controls="mention-list" aria-autocomplete="list" placeholder={aiMode ? t("Describe the message to write, then press Enter") : t("Message {name}", { name: chat.active.name })} aria-label={t("Message")}></textarea></div>
           <span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'composer' ? null : 'composer')} aria-label={t("Insert emoji")}><Icon name="smile" /></button>
             {#if picker === 'composer'}<EmojiPicker onpick={(e) => (text += e)} onclose={() => (picker = null)} />{/if}</span>
-          {#if !editing}<span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'stickers' ? null : 'stickers')} aria-label={t('Stickers and GIFs')} aria-haspopup="dialog" title={t('Stickers and GIFs')}><Icon name="sticker" /></button>
+          {#if !editing && !aiMode}<span class="pw"><button class="icon-btn" onclick={() => (picker = picker === 'stickers' ? null : 'stickers')} aria-label={t('Stickers and GIFs')} aria-haspopup="dialog" title={t('Stickers and GIFs')}><Icon name="sticker" /></button>
             {#if picker === 'stickers'}<StickerPicker onclose={() => (picker = null)} />{/if}</span>{/if}
-          {#if !text.trim() && !tray.length && micOk && !editing}
+          {#if !text.trim() && !tray.length && micOk && !editing && !aiMode}
             <button class="send mic" onclick={() => (recording = true)} aria-label={t("Record a voice message")} title={t("Record a voice message")}><Icon name="mic" size={18} /></button>
           {:else}
-            {#if chat.scheduleOk && !editing}<button class="icon-btn later" onclick={() => (scheduling = chat.activeRoom)} aria-haspopup="dialog" disabled={!text.trim() || tray.length > 0 || uploading} aria-label={t('Send later')} title={tray.length ? t('Send later (not with files)') : t('Send later')}><Icon name="clock" size={17} /></button>{/if}
-            <button class="send" onclick={submit} disabled={(!text.trim() && !tray.length) || uploading} aria-label={t("Send message")}><Icon name="send" size={17} /></button>
+            {#if chat.scheduleOk && !editing}<button class="icon-btn later" onclick={() => (scheduling = chat.activeRoom)} aria-haspopup="dialog" disabled={aiMode || !text.trim() || tray.length > 0 || uploading} aria-label={t('Send later')} title={tray.length ? t('Send later (not with files)') : t('Send later')}><Icon name="clock" size={17} /></button>{/if}
+            <button class="send" onclick={aiMode ? runPrompt : submit} disabled={aiMode ? !text.trim() || aiBusy : (!text.trim() && !tray.length) || uploading} aria-label={aiMode ? t("Write the message") : t("Send message")}><Icon name="send" size={17} /></button>
           {/if}
           {/if}
         </div>
@@ -1201,7 +1234,7 @@
   .typing { height: 22px; padding: 0 20px; font-size: 12px; color: var(--muted); flex: none; }
   footer { padding: 0 16px 10px; flex: none; }
   .composer { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; transition: border-color .15s, box-shadow .15s, background-color .15s; } .composer:focus-within { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } @media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
-  .ctx { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); } .ctx .clip { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ctx button { margin-left: auto; } .err { color: var(--danger); border: 0; }
+  .ctx.ai { color: var(--accent); } .ctx { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); } .ctx .clip { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ctx button { margin-left: auto; } .err { color: var(--danger); border: 0; }
   .input { display: flex; align-items: flex-end; gap: 2px; padding: 6px; }
   .tray { list-style: none; margin: 0; padding: 8px 8px 0; display: flex; flex-wrap: wrap; gap: 8px; }
   .tray li { position: relative; display: flex; align-items: center; gap: 8px; max-width: 240px; padding: 5px 6px 5px 5px; border-radius: 10px; background: var(--tile); border: 1px solid var(--line); overflow: hidden; } .tray li.bad { border-color: var(--danger); }

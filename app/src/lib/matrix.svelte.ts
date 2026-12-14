@@ -554,7 +554,7 @@ class Chat {
     clearSnapshot(this.userId)
     if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next))
     else localStorage.removeItem(SESSION_KEY)
-    if (!next) clearDrafts()
+    if (!next) { clearDrafts(); localStorage.removeItem('tessera.ai') } // the assistant key must not outlive the last session
     else forgetDrafts(this.userId)
     history.replaceState(null, '', location.pathname)
     location.reload()
@@ -572,7 +572,7 @@ class Chat {
     clearTimeout(this.snapTimer)
     clearSnapshot(this.userId)
     if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next))
-    else { localStorage.removeItem(SESSION_KEY); clearDrafts() }
+    else { localStorage.removeItem(SESSION_KEY); clearDrafts(); localStorage.removeItem('tessera.ai') }
     if (next) forgetDrafts(this.userId)
     try { sessionStorage.setItem('tessera.ended', this.userId) } catch { /* the notice is optional */ }
     history.replaceState(null, '', location.pathname)

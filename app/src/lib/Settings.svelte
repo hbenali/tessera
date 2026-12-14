@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { aiPrefs } from './ai.svelte'
+  import { chatUrl } from './ai'
   import { LANGUAGES, i18n, t } from './i18n.svelte'
   import { keywordProblem } from './keywords'
   import Icon from './Icon.svelte'
@@ -370,6 +372,12 @@
       <label class="switch"><span><b>{t("Show link previews")}</b><small>{t("Your homeserver fetches a linked page to build a small card. It sees the link (never in encrypted rooms, where no previews are made).")}</small></span>
         <input type="checkbox" role="switch" checked={chat.privacy.linkPreviews} onchange={(e) => chat.setPrivacy({ linkPreviews: e.currentTarget.checked })} /></label>
     </div>
+    <h3 class="label">{t("Writing assistant")}</h3>
+    <p class="hint">{t("Translate messages and reformulate your drafts with a model you choose: any OpenAI-compatible address (a local Ollama, your own server, a cloud service). Nothing is sent until you set it up, and then only the text you ask it to work on, including in encrypted rooms. The key is kept in this browser only.")}</p>
+    <label class="gifkey">{t("Address")}<input type="url" autocomplete="off" spellcheck="false" value={aiPrefs.cfg.url} placeholder="https://api.example.com/v1" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, url: e.currentTarget.value })} /></label>
+    <label class="gifkey">{t("Model")}<input autocomplete="off" spellcheck="false" value={aiPrefs.cfg.model} placeholder="llama3.1" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, model: e.currentTarget.value })} /></label>
+    <label class="gifkey">{t("Key (optional for a local model)")}<input type="password" autocomplete="off" spellcheck="false" value={aiPrefs.cfg.key} placeholder="…" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, key: e.currentTarget.value })} /></label>
+    {#if aiPrefs.cfg.url && !chatUrl(aiPrefs.cfg.url)}<p class="hint" role="alert">{t("Use an https address (http only for this computer, such as localhost).")}</p>{/if}
     <h3 class="label">{t("GIF search")}</h3>
     <div class="switches">
       <label class="switch"><span><b>{t("Search GIFs with Giphy")}</b><small>{t("Off by default. When on, what you search for and your address go to Giphy. A GIF you pick is uploaded to your homeserver, so nobody in the room contacts Giphy.")}</small></span>
