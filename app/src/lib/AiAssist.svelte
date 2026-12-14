@@ -60,7 +60,7 @@
 </Modal>
 
 <style>
-  .ai { display: grid; gap: 10px; min-width: min(480px, 80vw); } label { display: grid; gap: 6px; font-size: 13px; }
+  .ai { display: grid; gap: 10px; width: 100%; } label { display: grid; gap: 6px; font-size: 13px; }
   select { font: inherit; color: var(--text); background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chip { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); cursor: pointer; } .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .box { background: var(--tile); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; max-height: 32vh; overflow: auto; } .box small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; } .box p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

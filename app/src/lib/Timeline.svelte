@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CameraCapture from './CameraCapture.svelte'
+  import { canCapture } from './camera'
   import AiMenu from './AiMenu.svelte'
   import AiAssist from './AiAssist.svelte'
   import { aiPrefs } from './ai.svelte'
@@ -59,6 +61,8 @@
   let aiMode = $state(false)
   let aiBusy = $state(false)
   let assist = $state<null | 'translate' | 'rewrite'>(null)
+  let camera = $state(false)
+  $effect(() => { void chat.activeRoom; camera = false })
   let aiCtl: AbortController | undefined
   // Leaving the mode, changing room or starting an edit drops a request in flight: its result must not land elsewhere.
   function aiOff() { aiCtl?.abort(); aiCtl = undefined; aiBusy = false; aiMode = false }
@@ -1040,6 +1044,7 @@
       </div>
     </div>
 
+    {#if camera}<CameraCapture onphoto={(f) => addFiles([f])} onclose={() => (camera = false)} />{/if}
     {#if assist}<AiAssist kind={assist} text={fromComposer(text, picked)} onclose={() => (assist = null)} onuse={(r) => setComposer(r)} />{/if}
     {#if scheduling && scheduling === chat.activeRoom}<ScheduleSend text={fromComposer(text, picked)} submit={scheduleAt} onclose={() => (scheduling = null)} />{/if}
     {#if scheduledList && chat.activeRoom}<ScheduledList room={chat.activeRoom} onclose={() => (scheduledList = false)} />{/if}
@@ -1088,6 +1093,7 @@
             <div class="sendingvoice" role="status"><span class="spin" aria-hidden="true"></span> {t("Sending voice message… {pct}%", { pct: Math.round(voiceProgress * 100) })}</div>
           {:else}
           <ComposerMore onfiles={() => fileInput?.click()} />
+          {#if canCapture() && !editing && !aiMode}<button class="icon-btn" onclick={() => (camera = true)} aria-haspopup="dialog" aria-label={t('Take a photo')} title={t('Take a photo')}><Icon name="camera" /></button>{/if}
           {#if aiPrefs.ready && !editing}<AiMenu mode={aiMode} hasText={!!text.trim()} onmode={(on) => (on ? (aiMode = true) : aiOff())} onassist={(k) => (assist = k)} />{/if}
           <input type="file" multiple hidden bind:this={fileInput} onchange={pick} />
           <div class="field"><div class="mirror" aria-hidden="true" bind:this={mirror}>{#each pieces as p, i (i)}{#if p.pill}<span class="pill">{p.t}</span>{:else}{p.t}{/if}{/each}</div>
