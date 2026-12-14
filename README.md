@@ -145,6 +145,8 @@ docker build -t tessera .
 docker run -p 8080:8080 tessera
 ```
 
+**Try the writing assistant for free.** `deploy/assistant/` starts a local model (Ollama, OpenAI-compatible) with one `docker compose up -d`; see its README for the settings to enter in Tessera.
+
 **GitHub Pages.** `.github/workflows/pages.yml` builds and deploys on every push to `main`; `app/public/CNAME` holds the custom domain. Pages cannot send response headers, so that build embeds the Content-Security-Policy as a `<meta>` tag instead (the browser suite passes under it). One difference: `frame-ancestors` cannot be set from a meta tag, so a Pages deployment can be framed by other sites. Prefer the Docker image if that matters to you.
 
 Either way the app holds no secrets or state: the browser talks to your homeserver directly, so the homeserver must allow the origin where Tessera is hosted (Synapse does by default).
