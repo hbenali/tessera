@@ -54,7 +54,7 @@
   let tapped = $state<string | null>(null)
   $effect(() => { chat.activeRoom; tapped = null })
   function tapMessage(e: MouseEvent, id: string) {
-    if (!matchMedia('(hover: none)').matches) return
+    if (!matchMedia('(hover: none), (max-width: 720px)').matches) return
     if ((e.target as Element).closest('a, button, input, textarea, .tools, .mention, [role=button], [role=group]')) return
     tapped = id // another message, or another room, takes it away
   }
@@ -1236,6 +1236,21 @@
   /* A narrow window has no room beside the bubble for the whole toolbar: it rises above the message instead. */
   @media (max-width: 720px) { [data-layout='aligned'] article.mine .tools { left: auto; right: 8px; top: auto; bottom: 100%; } [data-layout='aligned'] article.mine .tools .icon-btn::after { left: auto; right: 0; } }
   [data-layout='aligned'] .body { flex: 0 1 auto; max-width: min(82%, 640px); }
+  /* Touch screens have no hover, so the toolbar of the tapped message must not float over its neighbours (it hid the line
+     above and the message's own text). It takes its own row under the message instead: in the flow, scrollable if the
+     screen is narrower than the buttons, with finger-sized targets and no hover labels. */
+  /* Same in a narrow window with a mouse (drawer mode): there the bar opens on click, not on hover, because a row that
+     appears under the pointer moves the messages below it. */
+  @media (hover: none), (max-width: 720px) {
+    article:hover:not(.active):not(:focus-within) .tools { display: none; }
+    article { flex-wrap: wrap; }
+    article .tools, [data-layout='aligned'] article.mine .tools { position: static; flex: 0 0 calc(100% - 48px); max-width: none; margin: 4px 0 2px 48px; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+    article .tools::-webkit-scrollbar { display: none; }
+    article .tools .quick:nth-of-type(n+3) { display: inline-flex; }
+    article .tools .icon-btn { width: 38px; height: 36px; flex: none; font-size: 17px; }
+    article .tools .icon-btn::after { display: none !important; }
+    [data-layout='aligned'] article.mine .tools { flex-basis: 100%; margin-left: 0; justify-content: flex-end; }
+  }
   [data-layout='aligned'] article.mine .body { margin-left: auto; }
   [data-layout='aligned'] article.mine .head, [data-layout='aligned'] article.mine .reacts, [data-layout='aligned'] article.mine .seen { justify-content: flex-end; }
   [data-layout='aligned'] .text:not(.caption):not(.utd) { display: inline-block; padding: 7px 12px; border-radius: 16px 16px 16px 5px; background: var(--tile); }
