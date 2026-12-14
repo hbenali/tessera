@@ -54,7 +54,7 @@ describe('reply suggestions', () => {
     await group.getByRole('button', { name: 'Where shall we meet?' }).waitFor()
     assert.equal(await group.locator('.idea').count(), 3)
     assert.equal(calls.length, 1)
-    const asked = calls[0].messages[1].content
+    const asked = calls[0].messages.at(-1).content
     assert.match(asked, /Are you coming to the party\?/)
     assert.match(asked, /^<<<TEXT\n/)
     const before = await newestAlice()

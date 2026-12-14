@@ -1,11 +1,11 @@
 # A free, local model for Tessera's writing assistant (translate, reformulate, suggested replies).
 # Ollama speaks the OpenAI chat API, so Tessera needs only an address and a model name. Nothing leaves your machine.
 #
-#   docker compose up -d            # starts Ollama and downloads the model once (about 400 MB for the default)
+#   docker compose up -d            # starts Ollama and downloads the model once (about 2 GB for the default)
 #   Tessera > Settings > Privacy > Writing assistant:
-#     Address http://localhost:11434/v1   Model qwen2.5:0.5b   Key (empty)
+#     Address http://localhost:11434/v1   Model qwen2.5:3b   Key (empty)
 #
-# MODEL=llama3.2:3b docker compose up -d   # a larger model: better replies, needs about 2 GB of memory
+# MODEL=llama3.1:8b docker compose up -d   # a larger model: better text, about 5 GB. qwen2.5:0.5b (400 MB) is faster but too small.
 services:
   ollama:
     # Pinned by digest (tag: latest at the time of writing); Dependabot keeps it current.
@@ -31,7 +31,7 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "pull", "${MODEL:-qwen2.5:0.5b}"]
+    entrypoint: ["ollama", "pull", "${MODEL:-qwen2.5:3b}"]
     restart: "no"
 
 volumes:
