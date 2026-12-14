@@ -4,7 +4,7 @@
   import AiMenu from './AiMenu.svelte'
   import AiAssist from './AiAssist.svelte'
   import { aiPrefs } from './ai.svelte'
-  import { runAi, AiError, chatUrl } from './ai'
+  import { runAi, AiError, chatUrl, suggestReplies } from './ai'
   import { tick, untrack } from 'svelte'
   import { chat, friendlyError, type Msg } from './matrix.svelte'
   import { COMMANDS, isKnown, parseCommand, shrug } from './commands'
@@ -62,6 +62,42 @@
   let aiBusy = $state(false)
   let assist = $state<null | 'translate' | 'rewrite'>(null)
   let camera = $state(false)
+  // Reply suggestions (off unless switched on in Settings): for the newest message, when it is someone else's and recent.
+  let replyIdeas = $state<{ id: string; items: string[] } | null>(null)
+  const ideaCache = new Map<string, string[]>()
+  // Turning suggestions (or the encrypted-rooms switch) off also drops what was kept in memory for them.
+  $effect(() => { if (!aiPrefs.suggest.on || !aiPrefs.suggest.enc) ideaCache.clear() })
+  const askable = (x: Msg) => x.id.startsWith('$') && !!x.body && !x.imageMxc && !x.attachment && !x.audio && !x.decrypting && !x.undecryptable && !x.poll && !x.location && !x.sticker
+  // Keyed on the id and the text: a message that finishes decrypting, or is edited, is a new question. (The 15 minutes are
+  // checked when the key changes; chips already shown do not expire.)
+  const ideaKey = $derived.by(() => {
+    if (!aiPrefs.ready || !aiPrefs.suggest.on || !chat.active || !chat.activeRoom) return null
+    if (!aiPrefs.suggest.enc && (chat.active.encrypted || chat.roomEncrypted(chat.activeRoom))) return null
+    const m = chat.messages.at(-1)
+    if (!m || m.mine || !askable(m) || Date.now() - m.ts > 15 * 60_000) return null
+    return `${m.id}\u0000${m.body}`
+  })
+  $effect(() => {
+    const key = ideaKey
+    void chat.activeRoom
+    replyIdeas = null
+    if (!key) return
+    const hit = ideaCache.get(key)
+    if (hit) { replyIdeas = { id: key, items: hit }; return }
+    const ctl = new AbortController()
+    const timer = setTimeout(async () => {
+      const turns = untrack(() => chat.messages.filter(askable).map((x) => ({ who: x.senderName, text: plainMentions(x.body, chat.nameOf), me: x.mine })))
+      try {
+        const items = await suggestReplies(aiPrefs.cfg, turns, ctl.signal)
+        if (ctl.signal.aborted) return
+        if (ideaCache.size >= 50) ideaCache.delete(ideaCache.keys().next().value!)
+        ideaCache.set(key, items)
+        replyIdeas = { id: key, items }
+      } catch { /* suggestions are a convenience: a failure is silent */ }
+    }, 800) // not for a message that is already followed by another
+    return () => { clearTimeout(timer); ctl.abort() }
+  })
+  const takeIdea = (s: string) => { setComposer(s); replyIdeas = null; area?.focus() }
   $effect(() => { void chat.activeRoom; camera = false })
   let aiCtl: AbortController | undefined
   // Leaving the mode, changing room or starting an edit drops a request in flight: its result must not land elsewhere.
@@ -1055,6 +1091,7 @@
       {#if waiting}<button class="ctx waiting" onclick={() => (scheduledList = true)} aria-haspopup="dialog"><Icon name="clock" size={14} /> {t('{n} scheduled', { n: waiting })}</button>{/if}
       <div class="composer">
         {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
+        {#if replyIdeas && replyIdeas.id === ideaKey && !text.trim() && !editing && !aiMode}<div class="ideas" role="group" aria-label={t('Suggested replies')}>{#each replyIdeas.items as s (s)}<button class="idea" onclick={() => takeIdea(s)}>{s}</button>{/each}<button class="icon-btn" onclick={() => { replyIdeas = null; area?.focus() }} aria-label={t('Hide suggestions')}><Icon name="x" size={14} /></button></div>{/if}
         {#if aiMode}<div class="ctx ai"><span role="status" style="flex:1"><Icon name="star" size={14} /> {aiBusy ? t('Writing…') : t('AI prompt mode: Enter sends your instruction to {host} and writes the message here for you to review. Nothing is posted yet.', { host: aiHost })}</span><button class="icon-btn" onclick={aiOff} aria-label={t('Leave AI prompt mode')}><Icon name="x" size={14} /></button></div>{/if}
         {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {editing.spoiler !== undefined ? t("Editing spoiler: it stays hidden until pressed") : t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
         {#if suggestions.length}
@@ -1240,6 +1277,7 @@
   .typing { height: 22px; padding: 0 20px; font-size: 12px; color: var(--muted); flex: none; }
   footer { padding: 0 16px 10px; flex: none; }
   .composer { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; transition: border-color .15s, box-shadow .15s, background-color .15s; } .composer:focus-within { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } @media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
+  .ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); } .idea { font: inherit; font-size: 13px; max-width: 100%; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); cursor: pointer; text-align: left; overflow-wrap: anywhere; } .idea:hover, .idea:focus-visible { border-color: var(--accent); }
   .ctx.ai { color: var(--accent); } .ctx { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); } .ctx .clip { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ctx button { margin-left: auto; } .err { color: var(--danger); border: 0; }
   .input { display: flex; align-items: flex-end; gap: 2px; padding: 6px; }
   .tray { list-style: none; margin: 0; padding: 8px 8px 0; display: flex; flex-wrap: wrap; gap: 8px; }

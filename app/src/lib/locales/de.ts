@@ -869,4 +869,10 @@ export const de: Record<string, string> = {
   "Could not take the photo.": "Das Foto konnte nicht aufgenommen werden.",
   "Camera access was denied. Allow it in your browser, then try again.": "Der Kamerazugriff wurde verweigert. Erlaube ihn im Browser und versuche es erneut.",
   "The camera is in use by another app or tab.": "Die Kamera wird von einer anderen App oder einem anderen Tab verwendet.",
+  "Suggest replies": "Antworten vorschlagen",
+  "Also in encrypted rooms": "Auch in verschlüsselten Räumen",
+  "Off by default. Encrypted rooms are private to their members: turning this on sends their messages to your assistant too.": "Standardmäßig aus. Verschlüsselte Räume sind privat für ihre Mitglieder: Einschalten sendet auch deren Nachrichten an deinen Assistenten.",
+  "Suggested replies": "Vorgeschlagene Antworten",
+  "Hide suggestions": "Vorschläge ausblenden",
+  "Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Nothing is sent for you.": "Standardmäßig aus. Eingeschaltet werden die neuesten Nachrichten des geöffneten Raums an deinen Assistenten gesendet, wenn eine aktuelle Nachricht von jemand anderem eintrifft oder du den Raum öffnest, um drei kurze Antworten über dem Eingabefeld anzubieten. Es wird nichts für dich gesendet.",
 }

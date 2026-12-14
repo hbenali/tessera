@@ -536,6 +536,9 @@ class Chat {
     this.loadStickers()
   }
 
+  /** Read from the client, not from the room list, which may not have caught up with a room that just turned encryption on. */
+  roomEncrypted(id: string): boolean { return !!this.client?.isRoomEncrypted(id) }
+
   async logout() {
     await within(this.disablePush(), 6000).catch(() => {}) // never let a stuck push cleanup keep you signed in
     try {

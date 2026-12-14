@@ -377,6 +377,12 @@
     <label class="gifkey">{t("Address")}<input type="url" autocomplete="off" spellcheck="false" value={aiPrefs.cfg.url} placeholder="https://api.example.com/v1" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, url: e.currentTarget.value })} /></label>
     <label class="gifkey">{t("Model")}<input autocomplete="off" spellcheck="false" value={aiPrefs.cfg.model} placeholder="llama3.1" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, model: e.currentTarget.value })} /></label>
     <label class="gifkey">{t("Key (optional for a local model)")}<input type="password" autocomplete="off" spellcheck="false" value={aiPrefs.cfg.key} placeholder="…" onchange={(e) => aiPrefs.set({ ...aiPrefs.cfg, key: e.currentTarget.value })} /></label>
+    <div class="switches">
+      <label class="switch"><span><b>{t("Suggest replies")}</b><small>{t("Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Nothing is sent for you.")}</small></span>
+        <input type="checkbox" role="switch" checked={aiPrefs.suggest.on} disabled={!aiPrefs.ready} onchange={(e) => aiPrefs.setSuggest({ ...aiPrefs.suggest, on: e.currentTarget.checked })} /></label>
+      <label class="switch"><span><b>{t("Also in encrypted rooms")}</b><small>{t("Off by default. Encrypted rooms are private to their members: turning this on sends their messages to your assistant too.")}</small></span>
+        <input type="checkbox" role="switch" checked={aiPrefs.suggest.enc} disabled={!aiPrefs.ready || !aiPrefs.suggest.on} onchange={(e) => aiPrefs.setSuggest({ ...aiPrefs.suggest, enc: e.currentTarget.checked })} /></label>
+    </div>
     {#if aiPrefs.cfg.url && !chatUrl(aiPrefs.cfg.url)}<p class="hint" role="alert">{t("Use an https address (http only for this computer, such as localhost).")}</p>{/if}
     <h3 class="label">{t("GIF search")}</h3>
     <div class="switches">
