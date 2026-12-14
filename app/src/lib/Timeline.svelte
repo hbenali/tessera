@@ -56,8 +56,17 @@
   function tapMessage(e: MouseEvent, id: string) {
     if (!matchMedia('(hover: none), (max-width: 720px)').matches) return
     if ((e.target as Element).closest('a, button, input, textarea, .tools, .mention, [role=button], [role=group]')) return
-    tapped = id // another message, or another room, takes it away
+    tapped = tapped === id ? null : id // the same message again closes it; another message, or another room, takes it away
   }
+  // A tap outside the message, or Escape, closes the bar too.
+  $effect(() => {
+    if (!tapped) return
+    const away = (e: Event) => { if (!(e.target as Element).closest?.('article.active, [role=menu], [role=dialog]')) tapped = null }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') tapped = null }
+    addEventListener('pointerdown', away)
+    addEventListener('keydown', esc)
+    return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc) }
+  })
   let seenFor = $state<string | null>(null) // message whose list of readers is open
   let seenUp = $state(false) // open the list upward when there is no room below
   let seenStart = $state(false) // open it to the right when there is no room to the left (a narrow window, a bubble on the left)
