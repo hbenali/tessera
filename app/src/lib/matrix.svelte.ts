@@ -400,8 +400,8 @@ class Chat {
     })
     window.addEventListener('popstate', () => this.routed && this.applyRoute())
     // The browser knows the network is gone before the next sync fails, and knows it is back before the sync retries.
-    window.addEventListener('offline', () => (this.offline = true))
-    window.addEventListener('online', () => { this.client?.retryImmediately(); for (const w of watchers.values()) w.poke() })
+    window.addEventListener('offline', () => { this.netDown = true; this.offline = true })
+    window.addEventListener('online', () => { this.netDown = false; this.retryNow() })
     // A message that arrives in the room I am looking at is read: say so (once the tab is visible, and in a burst only once).
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return
@@ -2090,6 +2090,10 @@ class Chat {
 
   /** No connection to the homeserver right now (the network is down, or its last sync failed). Messages wait in the outbox. */
   offline = $state(typeof navigator !== 'undefined' && !navigator.onLine)
+  /** The browser reports no network at all (as opposed to a network that works while the homeserver does not answer). */
+  netDown = $state(typeof navigator !== 'undefined' && !navigator.onLine)
+  /** Try to reach the homeserver again now instead of waiting for the next retry. */
+  retryNow() { this.client?.retryImmediately(); for (const w of watchers.values()) w.poke() }
 
   /**
    * A link opened in Tessera (matrix:, matrix.to, Tessera's own address in the matrix.to shape, or a bare id): go to the

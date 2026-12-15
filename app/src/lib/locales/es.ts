@@ -628,6 +628,7 @@ export const es: Record<string, string> = {
   'Turn camera off': 'Apagar la cámara',
   'Hang up': 'Colgar',
   'You are offline. Messages you write wait here and are sent when you are back online.': 'Estás sin conexión. Los mensajes que escribas esperan aquí y se envían cuando vuelvas a estar en línea.',
+  'Your server does not answer. Messages you write wait here and are sent when it is back.': 'Tu servidor no responde. Los mensajes que escribas esperan aquí y se envían cuando vuelva.',
   'Syncing': 'Sincronizando',
   'A new version of Tessera is ready.': 'Hay una nueva versión de Tessera lista.',
   'Reload': 'Recargar',

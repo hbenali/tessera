@@ -121,7 +121,7 @@ describe('new messages line, mark all read, code blocks, aligned toolbar', () =>
         await page.setViewportSize({ width, height: 800 })
         await page.mouse.move(2, 2)
         // Wide: the toolbar floats on hover. Narrow (720px or less): it opens on a click, in its own row under the message.
-        if (width > 720) await mine.locator('.text').hover(); else await mine.locator('.text').click()
+        if (width > 720) await mine.locator('.text').hover(); else await mine.dispatchEvent('contextmenu') // the bar opens on purpose here, not on a tap
         // Opening the toolbar in its own row moves the chat to keep the newest message in view: let that settle, then measure both
         // rectangles in one step so they describe the same moment.
         await page.waitForTimeout(500)

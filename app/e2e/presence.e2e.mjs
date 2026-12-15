@@ -121,6 +121,38 @@ describe('presence, delivery and typing', () => {
     }
   })
 
+  it('in a narrow window a tap does not open the message toolbar: a long press does, and a scroll does not', async () => {
+    await a.page.setViewportSize({ width: 390, height: 800 })
+    try {
+      const last = a.page.locator('article').last()
+      await last.scrollIntoViewIfNeeded()
+      const text = last.locator('.text').first()
+      const box = await text.boundingBox()
+      const touch = (type, dx = 0, dy = 0) => text.evaluate((el, [type, x, y]) => {
+        const r = el.getBoundingClientRect()
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: r.x + 6 + x, clientY: r.y + 6 + y }))
+      }, [type, dx, dy])
+      // A plain tap (touch down and up, then the click) leaves the bar closed.
+      await touch('pointerdown'); await a.page.waitForTimeout(80); await touch('pointerup'); await text.click({ position: { x: 4, y: 4 } })
+      await a.page.waitForTimeout(600)
+      assert.equal(await last.locator('.tools').isVisible(), false, 'a tap opened the toolbar')
+      // A press that turns into a scroll does not open it either.
+      await touch('pointerdown'); await a.page.waitForTimeout(100); await touch('pointermove', 0, 40); await a.page.waitForTimeout(600); await touch('pointerup')
+      assert.equal(await last.locator('.tools').isVisible(), false, 'a scroll opened the toolbar')
+      // A long press opens it, and the click that follows does not close it again.
+      await touch('pointerdown'); await a.page.waitForTimeout(700); await touch('pointerup')
+      await last.locator('.tools').waitFor({ state: 'visible', timeout: 3000 })
+      await text.dispatchEvent('click') // a touch sends the click after the release without a new pointerdown
+      assert.equal(await last.locator('.tools').isVisible(), true, 'the click after the long press closed the toolbar')
+      // A tap on the message closes it again.
+      await text.click({ position: { x: 4, y: 4 } })
+      assert.equal(await last.locator('.tools').isVisible(), false, 'a tap did not close the toolbar')
+      assert.ok(box)
+    } finally {
+      await a.page.setViewportSize({ width: 1280, height: 720 })
+    }
+  })
+
   it('in a narrow window with aligned messages, the toolbar leaves the seen line free and the list of readers stays on screen', async () => {
     await a.page.evaluate(() => localStorage.setItem('tessera.layout', 'aligned'))
     await a.page.setViewportSize({ width: 422, height: 900 })

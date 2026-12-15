@@ -62,7 +62,7 @@ describe('every modal, menu and panel', () => {
   const msgMore = async (p, item) => {
     const m = p.locator('article').filter({ hasText: 'a message for the menus' }).last()
     await m.scrollIntoViewIfNeeded()
-    if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.tap({ position: { x: 6, y: 6 } }) } else await m.hover() // a tap on the text could land on the link
+    if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.dispatchEvent('contextmenu') } else await m.hover() // a tap on the text could land on the link
     await press(p, m.getByRole('button', { name: 'More actions' }))
     if (item) await press(p, p.getByRole('menuitem', { name: item }))
   }
@@ -93,8 +93,8 @@ describe('every modal, menu and panel', () => {
     { name: 'poll dialog', in: 'room', open: async (p) => { await press(p, p.getByRole('button', { name: 'Attach or share' })); await press(p, p.getByRole('menuitem', { name: 'Poll' })) }, find: (p) => p.getByRole('dialog', { name: 'Create a poll' }), close: 'Close' },
     { name: 'location dialog', in: 'room', open: async (p) => { await press(p, p.getByRole('button', { name: 'Attach or share' })); await press(p, p.getByRole('menuitem', { name: 'My location' })) }, find: (p) => p.getByRole('dialog', { name: 'Share your location' }), close: 'Close' },
     // ---- panels
-    { name: 'reaction picker', in: 'room', open: async (p) => { const m = p.locator('article').filter({ hasText: 'a message for the menus' }).last(); await m.scrollIntoViewIfNeeded(); if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.tap({ position: { x: 6, y: 6 } }) } else await m.hover(); await press(p, m.getByRole('button', { name: 'More reactions' })) }, find: (p) => p.locator('.picker, [role=dialog][aria-label*=moji]').first(), close: 'Escape' },
-    { name: 'thread panel', in: 'room', open: async (p) => { const m = p.locator('article').filter({ hasText: 'a message for the menus' }).last(); await m.scrollIntoViewIfNeeded(); if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.tap({ position: { x: 6, y: 6 } }) } else await m.hover(); await press(p, m.getByRole('button', { name: 'Reply in thread' })) }, find: (p) => p.locator('aside[aria-label*="hread"]').first(), close: 'Close thread' },
+    { name: 'reaction picker', in: 'room', open: async (p) => { const m = p.locator('article').filter({ hasText: 'a message for the menus' }).last(); await m.scrollIntoViewIfNeeded(); if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.dispatchEvent('contextmenu') } else await m.hover(); await press(p, m.getByRole('button', { name: 'More reactions' })) }, find: (p) => p.locator('.picker, [role=dialog][aria-label*=moji]').first(), close: 'Escape' },
+    { name: 'thread panel', in: 'room', open: async (p) => { const m = p.locator('article').filter({ hasText: 'a message for the menus' }).last(); await m.scrollIntoViewIfNeeded(); if (p === phone) { if (!(await m.locator('.tools').isVisible())) await m.dispatchEvent('contextmenu') } else await m.hover(); await press(p, m.getByRole('button', { name: 'Reply in thread' })) }, find: (p) => p.locator('aside[aria-label*="hread"]').first(), close: 'Close thread' },
     { name: 'deactivate confirmation', open: async (p) => { await settingsTab(p, 'Account'); await press(p, p.getByRole('button', { name: 'Deactivate account…' })) }, find: (p) => p.getByRole('dialog', { name: 'Settings' }), close: 'Close' },
     { name: 'room details panel', in: 'room', open: async (p) => press(p, p.getByRole('button', { name: 'Room details' })), find: (p) => p.getByRole('complementary', { name: 'Room details' }), close: 'Close details' },
     { name: 'room search panel', in: 'room', open: async (p) => press(p, p.getByRole('button', { name: 'Search in this room' })), find: (p) => p.locator('aside[aria-label^="Search in"]'), close: 'Close search' },

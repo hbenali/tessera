@@ -126,13 +126,30 @@
     } catch (e) { if (!ctl.signal.aborted) notice = e instanceof AiError ? t(e.message) : t('Could not reach the assistant') }
     if (aiCtl === ctl) { aiBusy = false; aiCtl = undefined }
   }
-  // On a touch screen there is no hover: a tap on a message shows its toolbar (react, reply, more), a tap on another message moves it.
+  // On a touch screen there is no hover, and in a narrow window the bar would move the chat when it appears under the pointer, so a plain
+  // tap must not open it (it came up on every tap). It opens on purpose: a long press on a touch screen, a right click with a mouse.
+  // A tap on the open message closes it again.
   let tapped = $state<string | null>(null)
   $effect(() => { chat.activeRoom; tapped = null })
+  const SKIP = 'a, button, input, textarea, .tools, .mention, [role=button], [role=group]'
+  const narrowTouch = () => matchMedia('(hover: none), (max-width: 720px)').matches
+  let press: { x: number; y: number; t: ReturnType<typeof setTimeout> } | undefined
+  let justOpened = false // the long press opened it: the click that may follow must not close it
+  function cancelPress() { if (press) clearTimeout(press.t); press = undefined }
+  function pressStart(e: PointerEvent, id: string) {
+    justOpened = false
+    cancelPress()
+    if (e.pointerType === 'mouse' || !narrowTouch() || (e.target as Element).closest(SKIP)) return
+    press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = undefined; tapped = id; justOpened = true; navigator.vibrate?.(8) }, 450) }
+  }
+  function pressMove(e: PointerEvent) { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress() } // a scroll or a drag
+  function menuKey(e: MouseEvent, id: string) { // right click, or the long press of browsers that send it
+    if (!narrowTouch() || (e.target as Element).closest(SKIP)) return
+    e.preventDefault(); cancelPress(); tapped = id; justOpened = true
+  }
   function tapMessage(e: MouseEvent, id: string) {
-    if (!matchMedia('(hover: none), (max-width: 720px)').matches) return
-    if ((e.target as Element).closest('a, button, input, textarea, .tools, .mention, [role=button], [role=group]')) return
-    tapped = tapped === id ? null : id // the same message again closes it; another message, or another room, takes it away
+    if (justOpened) { justOpened = false; return }
+    if (tapped === id && !(e.target as Element).closest(SKIP)) tapped = null
   }
   // A tap outside the message, or Escape, closes the bar too.
   $effect(() => {
@@ -1023,7 +1040,7 @@
         {#if fresh && m.id === fresh.first}<div class="newline" role="separator" aria-label={t('New messages')}><span>{t('New')}</span></div>{/if}
         {#if m.notice}<div class="sys" data-id={m.id}>{m.notice} <time>{fmt(m.ts)}</time></div>{:else}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <article onclick={(e) => tapMessage(e, m.id)} class:mine={m.mine} class:cont class:pending={m.pending} class:active={picker === m.id || picker === m.id + ':row' || seenFor === m.id || tapped === m.id} class:mention={m.mentionsMe} data-id={m.id}>
+        <article onclick={(e) => tapMessage(e, m.id)} oncontextmenu={(e) => menuKey(e, m.id)} onpointerdown={(e) => pressStart(e, m.id)} onpointermove={pressMove} onpointerup={cancelPress} onpointercancel={cancelPress} class:mine={m.mine} class:cont class:pending={m.pending} class:active={picker === m.id || picker === m.id + ':row' || seenFor === m.id || tapped === m.id} class:mention={m.mentionsMe} data-id={m.id}>
           <div class="gutter">
             {#if !cont}<!-- a mouse shortcut: the sender's name beside it is the accessible way to open the same card --><button class="avbtn" onclick={(e) => card(m.sender, e)} tabindex="-1" aria-hidden="true"><Avatar name={m.senderName} size={36} round src={m.senderAvatar} presence={m.mine ? undefined : chat.presenceOf(m.sender)} /></button>{:else}<time>{fmt(m.ts)}</time>{/if}
           </div>
