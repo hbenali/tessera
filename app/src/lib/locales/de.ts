@@ -874,5 +874,7 @@ export const de: Record<string, string> = {
   "Off by default. Encrypted rooms are private to their members: turning this on sends their messages to your assistant too.": "Standardmäßig aus. Verschlüsselte Räume sind privat für ihre Mitglieder: Einschalten sendet auch deren Nachrichten an deinen Assistenten.",
   "Suggested replies": "Vorgeschlagene Antworten",
   "Hide suggestions": "Vorschläge ausblenden",
-  "Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Nothing is sent for you.": "Standardmäßig aus. Eingeschaltet werden die neuesten Nachrichten des geöffneten Raums an deinen Assistenten gesendet, wenn eine aktuelle Nachricht von jemand anderem eintrifft oder du den Raum öffnest, um drei kurze Antworten über dem Eingabefeld anzubieten. Es wird nichts für dich gesendet.",
+  "Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Click a reply to send it, or the pencil to edit it first.": "Standardmäßig aus. Eingeschaltet werden die neuesten Nachrichten des geöffneten Raums an deinen Assistenten gesendet, wenn eine aktuelle Nachricht von jemand anderem eintrifft oder du den Raum öffnest, um drei kurze Antworten über dem Eingabefeld anzubieten. Klicke auf eine Antwort, um sie zu senden, oder auf den Stift, um sie vorher zu bearbeiten.",
+  "Send this reply": "Diese Antwort senden",
+  "Edit before sending": "Vor dem Senden bearbeiten",
 }

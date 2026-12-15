@@ -874,5 +874,7 @@ export const fr: Record<string, string> = {
   "Off by default. Encrypted rooms are private to their members: turning this on sends their messages to your assistant too.": "Désactivé par défaut. Les salons chiffrés sont privés pour leurs membres : l’activer envoie aussi leurs messages à votre assistant.",
   "Suggested replies": "Réponses suggérées",
   "Hide suggestions": "Masquer les suggestions",
-  "Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Nothing is sent for you.": "Désactivé par défaut. Activé, les derniers messages du salon ouvert sont envoyés à votre assistant quand un message récent d’un autre arrive ou quand vous ouvrez le salon, pour proposer trois réponses courtes au-dessus de la zone de saisie. Rien n’est envoyé à votre place.",
+  "Off by default. When on, the latest messages of the room you have open are sent to your assistant when a recent message from someone else arrives or you open the room, to offer three short replies above the message box. Click a reply to send it, or the pencil to edit it first.": "Désactivé par défaut. Activé, les derniers messages du salon ouvert sont envoyés à votre assistant quand un message récent d’un autre arrive ou quand vous ouvrez le salon, pour proposer trois réponses courtes au-dessus de la zone de saisie. Cliquez sur une réponse pour l’envoyer, ou sur le crayon pour la modifier d’abord.",
+  "Send this reply": "Envoyer cette réponse",
+  "Edit before sending": "Modifier avant d’envoyer",
 }

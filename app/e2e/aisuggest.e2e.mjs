@@ -45,25 +45,36 @@ describe('reply suggestions', () => {
     assert.equal(await page.getByRole('group', { name: 'Suggested replies' }).count(), 0)
   })
 
-  it('offers three replies once switched on, and picking one only fills the box', async () => {
+  it('offers three replies once switched on; the pencil only fills the box to edit', async () => {
     await page.evaluate(() => localStorage.setItem('tessera.ai.suggest', JSON.stringify({ on: true, enc: false })))
     await page.reload()
     await open()
     await bobSays('Are you coming to the party?')
     const group = page.getByRole('group', { name: 'Suggested replies' })
-    await group.getByRole('button', { name: 'Where shall we meet?' }).waitFor()
+    await group.getByRole('button', { name: 'Where shall we meet?', exact: true }).waitFor()
     assert.equal(await group.locator('.idea').count(), 3)
     assert.equal(calls.length, 1)
     const asked = calls[0].messages.at(-1).content
     assert.match(asked, /Are you coming to the party\?/)
     assert.match(asked, /^<<<TEXT\n/)
     const before = await newestAlice()
-    await group.getByRole('button', { name: 'Sorry, I cannot make it.' }).click()
+    await group.locator('.idea').filter({ hasText: 'Sorry, I cannot make it.' }).getByRole('button', { name: 'Edit before sending' }).click()
     assert.equal(await composer().inputValue(), 'Sorry, I cannot make it.')
     assert.equal(await group.count(), 0, 'the chips go once one is taken')
     await new Promise((r) => setTimeout(r, 700))
     assert.equal(await newestAlice(), before, 'nothing was posted')
     await composer().fill('')
+  })
+
+  it('clicking a reply sends it straight away, as plain text', async () => {
+    await bobSays('Shall we meet at the station?')
+    const group = page.getByRole('group', { name: 'Suggested replies' })
+    await group.getByRole('button', { name: 'Where shall we meet?', exact: true }).waitFor()
+    await group.getByRole('button', { name: 'Where shall we meet?', exact: true }).click()
+    await page.locator('article').filter({ hasText: 'Where shall we meet?' }).waitFor()
+    for (let i = 0; i < 40 && (await newestAlice()) !== 'Where shall we meet?'; i++) await new Promise((r) => setTimeout(r, 150))
+    assert.equal(await newestAlice(), 'Where shall we meet?')
+    assert.equal(await group.count(), 0, 'the chips go once one is sent')
   })
 
   it('does not suggest for my own message', async () => {

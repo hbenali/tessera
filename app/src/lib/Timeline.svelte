@@ -97,7 +97,15 @@
     }, 800) // not for a message that is already followed by another
     return () => { clearTimeout(timer); ctl.abort() }
   })
+  // The pencil puts a suggestion in the box to edit. Clicking the reply itself sends it as it is: straight to the room, never
+  // through the command parser, so a suggestion that starts with a slash is only ever text.
   const takeIdea = (s: string) => { setComposer(s); replyIdeas = null; area?.focus() }
+  function sendIdea(s: string) {
+    const to = replyTo?.id
+    replyIdeas = null; replyTo = null
+    void chat.send(s, to).catch(() => {}) // a failure stays in the list as "Not sent", with Retry
+    chat.setTyping(false)
+  }
   $effect(() => { void chat.activeRoom; camera = false })
   let aiCtl: AbortController | undefined
   // Leaving the mode, changing room or starting an edit drops a request in flight: its result must not land elsewhere.
@@ -1091,7 +1099,7 @@
       {#if waiting}<button class="ctx waiting" onclick={() => (scheduledList = true)} aria-haspopup="dialog"><Icon name="clock" size={14} /> {t('{n} scheduled', { n: waiting })}</button>{/if}
       <div class="composer">
         {#if replyTo}{@const rep = t('Replying to {name}', { name: '\u0001' }).split('\u0001')}<div class="ctx"><Icon name="reply" size={14} /> {rep[0]}<b>{replyTo.senderName}</b>{rep[1]}<span class="clip">{plainMentions(replyTo.body, chat.nameOf)}</span><button class="icon-btn" onclick={() => (replyTo = null)} aria-label={t("Cancel reply")}><Icon name="x" size={14} /></button></div>{/if}
-        {#if replyIdeas && replyIdeas.id === ideaKey && !text.trim() && !editing && !aiMode}<div class="ideas" role="group" aria-label={t('Suggested replies')}>{#each replyIdeas.items as s (s)}<button class="idea" onclick={() => takeIdea(s)}>{s}</button>{/each}<button class="icon-btn" onclick={() => { replyIdeas = null; area?.focus() }} aria-label={t('Hide suggestions')}><Icon name="x" size={14} /></button></div>{/if}
+        {#if replyIdeas && replyIdeas.id === ideaKey && !text.trim() && !tray.length && !editing && !aiMode}<div class="ideas" role="group" aria-label={t('Suggested replies')}>{#each replyIdeas.items as s (s)}<span class="idea"><button class="say" onclick={() => sendIdea(s)} title={t('Send this reply')}>{s}</button><button class="icon-btn pen" onclick={() => takeIdea(s)} aria-label={t('Edit before sending')} title={t('Edit before sending')}><Icon name="edit" size={13} /></button></span>{/each}<button class="icon-btn" onclick={() => { replyIdeas = null; area?.focus() }} aria-label={t('Hide suggestions')}><Icon name="x" size={14} /></button></div>{/if}
         {#if aiMode}<div class="ctx ai"><span role="status" style="flex:1"><Icon name="star" size={14} /> {aiBusy ? t('Writing…') : t('AI prompt mode: Enter sends your instruction to {host} and writes the message here for you to review. Nothing is posted yet.', { host: aiHost })}</span><button class="icon-btn" onclick={aiOff} aria-label={t('Leave AI prompt mode')}><Icon name="x" size={14} /></button></div>{/if}
         {#if editing}<div class="ctx"><Icon name="edit" size={14} /> {editing.spoiler !== undefined ? t("Editing spoiler: it stays hidden until pressed") : t("Editing message")}<button class="icon-btn" onclick={() => { editing = null; text = ''; picked = {} }} aria-label={t("Cancel edit")}><Icon name="x" size={14} /></button></div>{/if}
         {#if suggestions.length}
@@ -1277,7 +1285,10 @@
   .typing { height: 22px; padding: 0 20px; font-size: 12px; color: var(--muted); flex: none; }
   footer { padding: 0 16px 10px; flex: none; }
   .composer { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; transition: border-color .15s, box-shadow .15s, background-color .15s; } .composer:focus-within { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } @media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
-  .ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); } .idea { font: inherit; font-size: 13px; max-width: 100%; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); cursor: pointer; text-align: left; overflow-wrap: anywhere; } .idea:hover, .idea:focus-visible { border-color: var(--accent); }
+  .ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .idea { display: inline-flex; align-items: stretch; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--tile); overflow: hidden; } .idea:hover, .idea:focus-within { border-color: var(--accent); }
+  .idea .say { font: inherit; font-size: 13px; padding: 5px 6px 5px 12px; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; overflow-wrap: anywhere; } .idea .say:hover { color: var(--accent); }
+  .idea .pen { width: 28px; height: auto; border-radius: 0; border-left: 1px solid var(--line); color: var(--muted); } .idea .pen:hover { color: var(--accent); }
   .ctx.ai { color: var(--accent); } .ctx { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); } .ctx .clip { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ctx button { margin-left: auto; } .err { color: var(--danger); border: 0; }
   .input { display: flex; align-items: flex-end; gap: 2px; padding: 6px; }
   .tray { list-style: none; margin: 0; padding: 8px 8px 0; display: flex; flex-wrap: wrap; gap: 8px; }
