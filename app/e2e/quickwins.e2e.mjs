@@ -122,8 +122,13 @@ describe('new messages line, mark all read, code blocks, aligned toolbar', () =>
         await page.mouse.move(2, 2)
         // Wide: the toolbar floats on hover. Narrow (720px or less): it opens on a click, in its own row under the message.
         if (width > 720) await mine.locator('.text').hover(); else await mine.locator('.text').click()
-        const bubble = await mine.locator('.text').boundingBox()
-        const tools = await mine.locator('.tools').boundingBox()
+        // Opening the toolbar in its own row moves the chat to keep the newest message in view: let that settle, then measure both
+        // rectangles in one step so they describe the same moment.
+        await page.waitForTimeout(500)
+        const { bubble, tools } = await mine.evaluate((el) => {
+          const r = (n) => { const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } }
+          return { bubble: r(el.querySelector('.text')), tools: r(el.querySelector('.tools')) }
+        })
         const apart = tools.x + tools.width <= bubble.x || tools.y + tools.height <= bubble.y || tools.y >= bubble.y + bubble.height
         assert.ok(apart, `at ${width}px the toolbar (${JSON.stringify(tools)}) covers my message (${JSON.stringify(bubble)})`)
         assert.ok(tools.x >= 0 && tools.x + tools.width <= width + 1, `at ${width}px the toolbar goes off screen`)
