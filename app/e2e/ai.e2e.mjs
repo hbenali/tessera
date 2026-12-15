@@ -9,7 +9,7 @@ describe('writing assistant', () => {
   let server, browser, data, page, model, calls = []
   const enc = encodeURIComponent
   const composer = () => page.getByRole('combobox', { name: 'Message' })
-  const newest = async () => (await api(data.alice.token, 'GET', `/_matrix/client/v3/rooms/${enc(data.room)}/messages?dir=b&limit=10`)).chunk.find((e) => e.type === 'm.room.message' && e.sender === data.alice.userId)?.content.body
+  const newest = async () => (await api(data.alice.token, 'GET', `/_matrix/client/v3/rooms/${enc(data.room)}/messages?dir=b&limit=10`)).chunk.find((e) => e.type === 'm.room.message' && e.sender === data.alice.id)?.content.body
 
   before(async () => {
     model = createServer((req, res) => {

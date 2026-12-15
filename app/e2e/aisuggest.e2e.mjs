@@ -10,7 +10,7 @@ describe('reply suggestions', () => {
   const enc = encodeURIComponent
   const composer = () => page.getByRole('combobox', { name: 'Message' })
   const bobSays = (body) => api(data.bob.token, 'PUT', `/_matrix/client/v3/rooms/${enc(data.room)}/send/m.room.message/t${Math.random().toString(36).slice(2)}`, { msgtype: 'm.text', body })
-  const newestAlice = async () => (await api(data.alice.token, 'GET', `/_matrix/client/v3/rooms/${enc(data.room)}/messages?dir=b&limit=10`)).chunk.find((e) => e.type === 'm.room.message' && e.sender === data.alice.userId)?.content.body
+  const newestAlice = async () => (await api(data.alice.token, 'GET', `/_matrix/client/v3/rooms/${enc(data.room)}/messages?dir=b&limit=10`)).chunk.find((e) => e.type === 'm.room.message' && e.sender === data.alice.id)?.content.body
   const open = async () => {
     await page.getByRole('navigation', { name: 'Rooms' }).getByRole('button', { name: /e2e room/ }).first().click()
     await page.locator('article').filter({ hasText: 'thanks' }).last().waitFor()
