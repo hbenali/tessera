@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AiError, MAX_INPUT, buildMessages, chatUrl, parseConfig, parseReply, parseSuggestions, runAi, suggestReplies, transcript } from './ai'
+import { AiError, guessLanguage, MAX_INPUT, buildMessages, chatUrl, parseConfig, parseReply, parseSuggestions, runAi, suggestReplies, transcript } from './ai'
 
 const cfg = { url: 'https://llm.example/v1', key: 'sk-secret', model: 'm' }
 const ok = (content: unknown) => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) }) as unknown as Response
@@ -130,4 +130,26 @@ describe('suggestReplies', () => {
     expect(JSON.parse(f.mock.calls[0][1].body).messages.at(-1).content).toBe('<<<TEXT\nBob: Lunch?\nTEXT>>>')
   })
   it('fails when the model gives nothing usable', async () => { await expect(suggestReplies(cfg, [{ who: 'B', text: 'x' }], undefined, vi.fn().mockResolvedValue(ok('[]')))).rejects.toBeInstanceOf(AiError) })
+})
+
+describe('guessLanguage', () => {
+  it('recognises short chat messages', () => {
+    expect(guessLanguage('Bonjour, tu es libre ce midi pour le déjeuner ?')).toBe('French')
+    expect(guessLanguage('Hola, ¿estás libre para comer mañana?')).toBe('Spanish')
+    expect(guessLanguage('Hallo, hast du heute Zeit für ein Treffen?')).toBe('German')
+    expect(guessLanguage('Are you free for lunch tomorrow at noon?')).toBe('English')
+    expect(guessLanguage('Ciao, sei libero per il pranzo?')).toBe('Italian')
+  })
+  it('is null when unsure', () => { for (const t of ['', '12345', 'ok', '👍', 'xyzzy plugh']) expect(guessLanguage(t)).toBeNull() })
+})
+
+describe('the prompts name the language of the conversation', () => {
+  it('suggest: French conversation, French replies (the English example is to be ignored)', () => {
+    const sys = buildMessages({ kind: 'suggest' }, 'Bob: Bonjour, tu es libre ce midi pour le déjeuner ?')[0].content
+    expect(sys).toContain('written in French')
+  })
+  it('suggest: names are not read as words', () => expect(buildMessages({ kind: 'suggest' }, 'The Dude: Hola, ¿estás libre para comer mañana?')[0].content).toContain('written in Spanish'))
+  it('suggest: no guess, no language named', () => expect(buildMessages({ kind: 'suggest' }, 'Bob: 👍')[0].content).toContain('not in English unless'))
+  it('compose: the worked example is in the instruction\'s language', () => { const m = buildMessages({ kind: 'compose' }, 'dis à Bob que je suis en retard'); expect(m[1].content).toContain('demande à Ana'); expect(buildMessages({ kind: 'compose' }, 'tell Bob I am late')[1].content).toContain('ask Ana') })
+  it('compose: the language of the instruction', () => expect(buildMessages({ kind: 'compose' }, 'dis à Bob que je suis en retard')[0].content).toContain('in French'))
 })
