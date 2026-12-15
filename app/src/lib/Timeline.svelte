@@ -1334,18 +1334,21 @@
   @media (max-width: 720px) { [data-layout='aligned'] article.mine .tools { left: auto; right: 8px; top: auto; bottom: 100%; } [data-layout='aligned'] article.mine .tools .icon-btn::after { left: auto; right: 0; } }
   [data-layout='aligned'] .body { flex: 0 1 auto; max-width: min(82%, 640px); }
   /* Touch screens have no hover, so the toolbar of the tapped message must not float over its neighbours (it hid the line
-     above and the message's own text). It takes its own row under the message instead: in the flow, scrollable if the
-     screen is narrower than the buttons, with finger-sized targets and no hover labels. */
+     above and the message's own text). It takes its own row under the message instead: in the flow, wrapping onto a second line when the
+     screen is narrower than the buttons (never scrolling: that would clip the menus that open from it), with finger-sized
+     targets and no hover labels. */
   /* Same in a narrow window with a mouse (drawer mode): there the bar opens on click, not on hover, because a row that
      appears under the pointer moves the messages below it. */
   @media (hover: none), (max-width: 720px) {
     article:hover:not(.active):not(:focus-within) .tools { display: none; }
     article { flex-wrap: wrap; }
-    article .tools, [data-layout='aligned'] article.mine .tools { position: static; flex: 0 0 calc(100% - 48px); max-width: none; margin: 4px 0 2px 48px; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow-x: auto; scrollbar-width: none; }
-    article .tools::-webkit-scrollbar { display: none; }
+    article .tools, [data-layout='aligned'] article.mine .tools { position: relative; flex: 0 0 calc(100% - 48px); max-width: none; margin: 4px 0 2px 48px; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; flex-wrap: wrap; row-gap: 2px; }
     article .tools .quick:nth-of-type(n+3) { display: inline-flex; }
     article .tools .icon-btn { width: 38px; height: 36px; flex: none; font-size: 17px; }
     article .tools .icon-btn::after { display: none !important; }
+    /* The "more" menu opens under the whole row, from its left edge: anchored to the button it would run off the screen. */
+    article .tools :global(.mw) { position: static; }
+    article .tools :global(.menu) { right: auto; left: 0; max-width: calc(100% - 8px); }
     [data-layout='aligned'] article.mine .tools { flex-basis: 100%; margin-left: 0; justify-content: flex-end; }
   }
   [data-layout='aligned'] article.mine .body { margin-left: auto; }

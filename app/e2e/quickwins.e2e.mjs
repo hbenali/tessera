@@ -120,17 +120,20 @@ describe('new messages line, mark all read, code blocks, aligned toolbar', () =>
       for (const width of [1280, 422]) {
         await page.setViewportSize({ width, height: 800 })
         await page.mouse.move(2, 2)
-        await mine.locator('.text').hover()
+        // Wide: the toolbar floats on hover. Narrow (720px or less): it opens on a click, in its own row under the message.
+        if (width > 720) await mine.locator('.text').hover(); else await mine.locator('.text').click()
         const bubble = await mine.locator('.text').boundingBox()
         const tools = await mine.locator('.tools').boundingBox()
-        const apart = tools.x + tools.width <= bubble.x || tools.y + tools.height <= bubble.y
+        const apart = tools.x + tools.width <= bubble.x || tools.y + tools.height <= bubble.y || tools.y >= bubble.y + bubble.height
         assert.ok(apart, `at ${width}px the toolbar (${JSON.stringify(tools)}) covers my message (${JSON.stringify(bubble)})`)
-        assert.ok(tools.x >= 0, `at ${width}px the toolbar starts off screen`)
-        // Its labels stay on screen too.
-        await mine.getByRole('button', { name: 'React 👍' }).hover()
-        await page.waitForTimeout(600)
-        const left = await mine.getByRole('button', { name: 'React 👍' }).evaluate((el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::after').left || '0'))
-        assert.ok(left >= 0, `at ${width}px a toolbar label goes off screen`)
+        assert.ok(tools.x >= 0 && tools.x + tools.width <= width + 1, `at ${width}px the toolbar goes off screen`)
+        // Its labels stay on screen too (a narrow window has none).
+        if (width > 720) {
+          await mine.getByRole('button', { name: 'React 👍' }).hover()
+          await page.waitForTimeout(600)
+          const left = await mine.getByRole('button', { name: 'React 👍' }).evaluate((el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::after').left || '0'))
+          assert.ok(left >= 0, `at ${width}px a toolbar label goes off screen`)
+        }
       }
     } finally {
       await page.setViewportSize({ width: 1280, height: 720 })

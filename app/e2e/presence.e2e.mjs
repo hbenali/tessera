@@ -104,9 +104,15 @@ describe('presence, delivery and typing', () => {
         await a.page.waitForTimeout(150)
         assert.deepEqual(await where(), still, `hovering at ${Math.round(x)},${Math.round(y)} in a ${size.width}px window moved the chat`)
       }
-      await last.getByRole('button', { name: 'Reply', exact: true }).hover()
-      await a.page.waitForTimeout(700) // the button's label shows after a short delay
-      assert.deepEqual(await where(), still, `a toolbar label moved the chat in a ${size.width}px window`)
+      // Wide windows: a toolbar button's label (shown on hover) must not move the chat. A narrow window has no hover toolbar
+      // (it opens on a click, in its own row) and no hover labels, so there is nothing to hover there.
+      if (size.width > 720) {
+        await last.getByRole('button', { name: 'Reply', exact: true }).hover()
+        await a.page.waitForTimeout(700) // the button's label shows after a short delay
+        assert.deepEqual(await where(), still, `a toolbar label moved the chat in a ${size.width}px window`)
+      } else {
+        assert.equal(await last.locator('.tools').isVisible(), false, `hovering showed the toolbar in a ${size.width}px window: it would move the chat`)
+      }
       await a.page.mouse.move(5, 5)
     } } finally {
       await a.page.setViewportSize({ width: 1280, height: 720 })
